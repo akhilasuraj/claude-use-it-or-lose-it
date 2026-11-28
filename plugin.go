@@ -20,7 +20,7 @@ import (
 const (
 	pluginName      = "claude-use-it-or-lose-it"
 	pluginTitle     = "Use It or Lose It"
-	pluginVersion   = "1.1.1"
+	pluginVersion   = "1.2.0"
 	resourcePath    = "/status"
 	claudeProvider  = "claude"
 	defaultInterval = 30

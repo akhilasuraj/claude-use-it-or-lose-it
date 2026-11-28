@@ -819,3 +819,66 @@ func TestPageAgreesWithPick(t *testing.T) {
 		t.Fatalf("pick = %q, page shows %q in use", id, got)
 	}
 }
+
+func TestUnusedSoon(t *testing.T) {
+	now := time.Now()
+	acc := func(util float64, resets time.Duration) accountState {
+		return accountState{Windows: map[string]usageWindow{allModelsWindow: {Utilization: util, ResetsAt: now.Add(resets)}}}
+	}
+	cases := []struct {
+		name string
+		acc  accountState
+		p    pace
+		left float64
+		proj bool
+		ok   bool
+	}{
+		{"resets soon, pace unknown", acc(60, 6*time.Hour), pace{}, 40, false, true},
+		{"resets soon, pace leaves some", acc(60, 6*time.Hour), pace{Known: true, Unused: 25}, 25, true, true},
+		{"exactly the minimum, at the window edge", acc(90, unusedWarnWithin-time.Minute), pace{}, 10, false, true},
+		{"just past the window", acc(10, unusedWarnWithin+time.Minute), pace{}, 0, false, false},
+		{"full", acc(100, 6*time.Hour), pace{Known: true, Full: true}, 0, true, false},
+		{"resets soon, on pace to use it all", acc(60, 6*time.Hour), pace{Known: true, Unused: 2}, 2, true, false},
+		{"resets soon, runs out first", acc(60, 6*time.Hour), pace{Known: true, RunsOutAt: now.Add(time.Hour)}, 0, true, false},
+		{"resets far off", acc(10, 3*24*time.Hour), pace{}, 0, false, false},
+		{"already reset", acc(10, -time.Minute), pace{}, 0, false, false},
+	}
+	for _, c := range cases {
+		left, proj, ok := unusedSoon(c.acc, c.p, now)
+		if ok != c.ok || (ok && (left != c.left || proj != c.proj)) {
+			t.Errorf("%s: left = %v, projected = %v, ok = %v; want %v, %v, %v", c.name, left, proj, ok, c.left, c.proj, c.ok)
+		}
+	}
+	expired, disabled := acc(10, time.Hour), acc(10, time.Hour)
+	expired.LoginExpired, disabled.Disabled = true, true
+	for _, a := range []accountState{expired, disabled} {
+		if _, _, ok := unusedSoon(a, pace{}, now); ok {
+			t.Errorf("an account that can't be used is not worth a warning: %+v", a)
+		}
+	}
+}
+
+func TestPageWarnsAboutUnusedQuotaAndLinksToLogin(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	now := time.Now()
+	state.mu.Lock()
+	state.accounts = map[string]accountState{
+		"soon":    {ID: "soon", Label: "soon@example.com", Windows: map[string]usageWindow{allModelsWindow: {Utilization: 55, ResetsAt: now.Add(5 * time.Hour)}}},
+		"later":   {ID: "later", Label: "later@example.com", Windows: map[string]usageWindow{allModelsWindow: {Utilization: 5, ResetsAt: now.Add(96 * time.Hour)}}},
+		"expired": {ID: "expired", Label: "expired@example.com", LoginExpired: true},
+	}
+	state.mu.Unlock()
+	page := string(renderPage("", now))
+	i := strings.Index(page, `class="notice unused"`)
+	if i < 0 || strings.Count(page, `class="notice unused"`) != 1 {
+		t.Fatal("want one unused-quota warning, for the account that resets soon")
+	}
+	warning := page[i : i+strings.Index(page[i:], "</p>")]
+	if !strings.Contains(warning, "soon@example.com") || !strings.Contains(warning, "45% of its weekly limit is still unused") || !strings.Contains(warning, "Requests go to it first.") {
+		t.Fatalf("warning = %s", warning)
+	}
+	if !strings.Contains(page, `href="/management.html#/oauth" data-panel="#/oauth" target="_top">Log in again</a>`) {
+		t.Fatal("the expired-login notice needs a link to the login page")
+	}
+}

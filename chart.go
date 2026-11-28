@@ -219,6 +219,35 @@ func renderChart(in chartInput) string {
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
+const (
+	unusedWarnWithin = 24 * time.Hour // warn about quota left over when the weekly reset is this close
+	unusedWarnMin    = 10.0           // ...and at least this many percent would be left
+)
+
+// The panel's login page, where an expired Claude login is renewed. The route is used inside
+// the panel; the URL is the fallback when the page is opened on its own.
+const (
+	panelLoginRoute = "#/oauth"
+	panelLoginURL   = "/management.html#/oauth"
+)
+
+// unusedSoon reports how much of an account's weekly limit will go unused when it resets
+// soon: the share left over at the current pace (projected), or simply what is left when the
+// pace is not known yet. It is false when the reset is far off, the account can't be used,
+// or little would be left.
+func unusedSoon(acc accountState, p pace, now time.Time) (left float64, projected, ok bool) {
+	w, has := acc.Windows[allModelsWindow]
+	if !has || acc.Disabled || acc.LoginExpired || !w.ResetsAt.After(now) || w.ResetsAt.Sub(now) > unusedWarnWithin {
+		return 0, false, false
+	}
+	left = 100 - w.Utilization
+	if p.Known {
+		// Unused is 0 for a full limit or one that runs out before the reset.
+		left, projected = p.Unused, true
+	}
+	return left, projected, left >= unusedWarnMin
+}
+
 // paceSummary is the one-line reading of a pace, shared by the hero and the charts.
 func paceSummary(p pace, now time.Time) (headline, detail string) {
 	if !p.Known {

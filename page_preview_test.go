@@ -19,7 +19,7 @@ func TestWritePreview(t *testing.T) {
 	state.mu.Lock()
 	state.accounts = map[string]accountState{
 		"a": {ID: "a", Label: "alex@example.com", Priority: 0, FetchedAt: now.Add(-9 * time.Second), Windows: map[string]usageWindow{
-			"seven_day": {Utilization: 33, ResetsAt: now.Add(57 * time.Hour)},
+			"seven_day": {Utilization: 33, ResetsAt: now.Add(7 * time.Hour)},
 			"five_hour": {Utilization: 59, ResetsAt: now.Add(48 * time.Minute)}}},
 		"b": {ID: "b", Label: "sam.longer-address@example.org", Priority: -17, FetchedAt: now.Add(-8 * time.Second), Windows: map[string]usageWindow{
 			"seven_day": {Utilization: 76, ResetsAt: now.Add(83 * time.Hour)},

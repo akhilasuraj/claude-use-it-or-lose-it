@@ -85,6 +85,8 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 .notice{margin:14px 0 0;padding:10px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--line)}
 .notice.bad{background:color-mix(in srgb,var(--pink) 35%,var(--glass))}
 .notice.shadow{background:color-mix(in srgb,var(--lavender) 35%,var(--glass))}
+.notice.unused{background:color-mix(in srgb,var(--butter) 45%,var(--glass))}
+.notice a{color:inherit;font-weight:600;text-underline-offset:2px}
 .about code{font-size:12px;overflow-wrap:anywhere}
 
 /* ---- hero bubble ---- */
@@ -278,6 +280,9 @@ async function pull(url){
 }
 document.addEventListener('click',e=>{
   const a=e.target.closest('a.refresh');if(a){e.preventDefault();pull('status?action=refresh');return;}
+  // Inside the panel, open its page by route so it works wherever the panel is served from.
+  const p=e.target.closest('a[data-panel]');
+  if(p&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){try{if(window.parent!==window){window.parent.location.hash=p.dataset.panel;e.preventDefault();}}catch{}}
 });
 // Motion switch lives in the info popover (outside #app), so it survives in-place refreshes.
 const sw=document.getElementById('motion');
@@ -417,9 +422,31 @@ func renderPage(notice string, now time.Time) []byte {
 	}
 	for _, rc := range ranked {
 		if acc := accounts[rc.id]; acc.LoginExpired {
-			fmt.Fprintf(&b, `<section class="notice bad login" aria-label="Login expired"><b>Login expired: %s.</b> Log in to this account again on the Auth Files page. Until then this plugin cannot read its usage.</section>`,
-				html.EscapeString(acc.displayName()))
+			fmt.Fprintf(&b, `<section class="notice bad login" aria-label="Login expired"><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</section>`,
+				html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
 		}
+	}
+	for i, rc := range ranked {
+		acc := accounts[rc.id]
+		left, projected, ok := unusedSoon(acc, paces[rc.id], now)
+		if !ok {
+			continue
+		}
+		weekly := acc.Windows[allModelsWindow]
+		amount := fmt.Sprintf("%.0f%% of its weekly limit is still unused", left)
+		if projected {
+			amount = fmt.Sprintf("about %.0f%% of its weekly limit would go unused at the current pace", left)
+		}
+		fmt.Fprintf(&b, `<p class="notice unused"><b>%s:</b> %s, and it resets %s.`,
+			html.EscapeString(acc.displayName()), amount, inTag(weekly.ResetsAt, now))
+		if i == inUse {
+			if cfg.Shadow {
+				b.WriteString(` This plugin would send requests to it first.`)
+			} else {
+				b.WriteString(` Requests go to it first.`)
+			}
+		}
+		b.WriteString(`</p>`)
 	}
 	if cfg.Shadow {
 		b.WriteString(`<p class="notice shadow"><b>Watch only.</b> Requests use the normal routing. The page shows which account this plugin would pick, so you can compare before turning it on.</p>`)
@@ -528,7 +555,7 @@ func renderPage(notice string, now time.Time) []byte {
 		b.WriteString(`<td data-label="Status"><span>`)
 		switch {
 		case acc.LoginExpired:
-			pill("bad", "Login expired", "Log in again on the Auth Files page.")
+			pill("bad", "Login expired", "Use the Log in again link at the top of the page.")
 		case acc.Problem == problemRenewing:
 			pill("idle", "Renewing login", "Waiting for a new login token. Checking again soon.")
 		case acc.failureShown():

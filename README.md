@@ -55,7 +55,7 @@ You need CLIProxyAPI v8.0.29 or newer, with at least one Claude account logged i
 
 2. In the management panel, open the plugin store, find **Use It or Lose It** (marked third-party) and click **Install**.
 
-The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.1.1.dll`, so CLIProxyAPI switches to the new version without a restart.
+The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.0.dll`, so CLIProxyAPI switches to the new version without a restart.
 
 If you installed the plugin by hand before, delete that copy from your plugins folder, so only one copy is left.
 
@@ -101,7 +101,8 @@ On/off settings accept `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0`. An unc
 
 In the management panel, choose **Use It or Lose It** from the plugin menu. The page follows the panel's light and dark themes, works at phone width, and updates in place every minute. It shows:
 
-- the account in use now, or the account it would pick in watch-only mode. An account CLIProxyAPI is cooling down is never shown as in use, because the proxy doesn't offer it. The page learns about a cooldown from the refused request itself, and about its end from the next pick, so it doesn't wait for the next usage check;
+- the account in use now, or the account it would pick in watch-only mode. Until a refresh has checked every account once after CLIProxyAPI starts, it shows *Checking accounts* and requests use the normal routing. An account CLIProxyAPI is cooling down is never shown as in use, because the proxy doesn't offer it. The page learns about a cooldown from the refused request itself, and about its end from the next pick, so it doesn't wait for the next usage check;
+- a warning when an account's weekly limit resets within a day and at least 10% of it would go unused at the current pace (or, before the pace is known, 10% is still left);
 - the pick order, with each account's weekly reset, weekly and 5-hour usage, and its state: *In use*, *Next*, *Standby*, *Paused*, *Limit reached*, *No data yet*, *Renewing login*, *Check failed* or *Login expired*. Dates are shown in your browser's time zone;
 - for each account, how many requests the plugin picked it for and how many were actually sent with it (both counts start at zero when CLIProxyAPI starts);
 - a chart of this week's usage for each account, with the current pace drawn on to the reset. It shows when the account would run out at that pace, or how much of its weekly limit would go unused. The pace needs readings from the last day that span at least 2 hours;
@@ -121,7 +122,7 @@ If an account's usage can't be read, the plugin keeps ordering it by its last re
 
 Right after the computer wakes from sleep, an account can show **Renewing login** for a short while. CLIProxyAPI renews tokens on its own schedule, and the plugin waits for that instead of using an expired token. As soon as a request is served with the account, any warning is cleared.
 
-An account with an expired login can't serve requests, so it's ordered last. To fix it, log in to the account again on the Auth Files page.
+An account with an expired login can't serve requests, so it's ordered last. To fix it, use the **Log in again** link on the status page, which opens the panel's OAuth page, and log in to the account there.
 
 ## Good to know
 
