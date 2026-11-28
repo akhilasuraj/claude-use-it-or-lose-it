@@ -65,6 +65,7 @@ func resetGlobals(t *testing.T) {
 	state.lastRun, state.nextRun, state.lastErr = time.Time{}, time.Time{}, ""
 	state.running, state.cleared = false, map[string]time.Time{}
 	state.checkedAll.Store(true)
+	state.host = liveHost{}
 	state.mu.Unlock()
 	stats.mu.Lock()
 	stats.counts, stats.served = map[string]int64{}, map[string]int64{}
@@ -541,38 +542,29 @@ func TestRateLimitedRequestShowsCoolingDownAtOnce(t *testing.T) {
 func TestCooldownIsClearedOnlyAfterAFullLimitReset(t *testing.T) {
 	resetGlobals(t)
 	t.Cleanup(func() { resetGlobals(t) })
-	var calls []string
-	fail := false
-	orig := resetCooldown
-	resetCooldown = func(authIndex string) error {
-		calls = append(calls, authIndex)
-		if fail {
-			return errors.New("host busy")
-		}
-		return nil
-	}
-	t.Cleanup(func() { resetCooldown = orig })
+	host := &fakeHost{}
+	state.host = host
 	now := time.Now()
 	room := accountState{ID: "a", AuthIndex: "1", Unavailable: true, FetchedAt: now, Windows: map[string]usageWindow{
 		allModelsWindow: {Utilization: 41, ResetsAt: now.Add(48 * time.Hour)}, fiveHourWindow: {Utilization: 9, ResetsAt: now.Add(time.Hour)}}}
 
 	// A cooldown the readings never explained (they showed room all along) is left alone.
 	state.clearStaleCooldown(room, false, now)
-	if len(calls) != 0 {
+	if len(host.resets) != 0 {
 		t.Fatal("an unexplained cooldown must be left to the proxy")
 	}
 	// A failed reset is not throttled, so the next check tries again.
-	fail = true
+	host.resetErr = errors.New("host busy")
 	state.clearStaleCooldown(room, true, now)
-	fail = false
+	host.resetErr = nil
 	state.clearStaleCooldown(room, true, now)
-	if len(calls) != 2 {
-		t.Fatalf("calls = %v; a failed reset must be retried", calls)
+	if len(host.resets) != 2 {
+		t.Fatalf("resets = %v; a failed reset must be retried", host.resets)
 	}
 	// After a full limit reset early it is cleared, then not again within cooldownClearEvery.
 	state.clearStaleCooldown(room, true, now.Add(time.Minute))
-	if len(calls) != 2 {
-		t.Fatalf("calls = %v; cleared again too soon", calls)
+	if len(host.resets) != 2 {
+		t.Fatalf("resets = %v; cleared again too soon", host.resets)
 	}
 }
 

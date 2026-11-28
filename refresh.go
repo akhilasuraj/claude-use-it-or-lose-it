@@ -158,6 +158,7 @@ type refresher struct {
 	mu       sync.RWMutex
 	cleared  map[string]time.Time // last cooldown reset per account
 	accounts map[string]accountState
+	host     hostPort
 	lastRun  time.Time
 	lastErr  string
 	nextRun  time.Time
@@ -174,8 +175,29 @@ type refresher struct {
 	stopOnce    sync.Once
 }
 
+// hostPort is what a refresh needs from outside the plugin: the proxy's credential list and
+// cooldowns, and Anthropic's usage endpoint. liveHost is the real one; tests use a fake.
+type hostPort interface {
+	listAuths() ([]pluginapi.HostAuthFileEntry, error)
+	fetchUsage(authIndex string) (map[string]usageWindow, error)
+	resetCooldown(authIndex string) error
+}
+
+// liveHost reaches the proxy through its host callbacks and Anthropic over HTTPS.
+type liveHost struct{}
+
+func (liveHost) listAuths() ([]pluginapi.HostAuthFileEntry, error) { return listClaudeAuths() }
+func (liveHost) fetchUsage(authIndex string) (map[string]usageWindow, error) {
+	return fetchUsage(authIndex)
+}
+func (liveHost) resetCooldown(authIndex string) error {
+	_, err := callHost(pluginabi.MethodHostRoutingResetCooldown, pluginapi.HostRoutingResetCooldownRequest{AuthIndex: authIndex})
+	return err
+}
+
 var state = &refresher{
 	accounts: map[string]accountState{},
+	host:     liveHost{},
 	cleared:  map[string]time.Time{},
 	trigger:  make(chan struct{}, 1),
 	stop:     make(chan struct{}),
@@ -331,7 +353,7 @@ func (r *refresher) refreshAll() {
 	}()
 
 	listedAt := time.Now()
-	entries, err := listClaudeAuths()
+	entries, err := r.host.listAuths()
 	if err != nil {
 		r.mu.Lock()
 		r.lastErr = err.Error()
@@ -350,7 +372,7 @@ func (r *refresher) refreshAll() {
 			continue
 		}
 		checkStart := time.Now()
-		windows, errFetch := fetchUsage(e.AuthIndex)
+		windows, errFetch := r.host.fetchUsage(e.AuthIndex)
 		acc, ok := r.applyCheck(e, checkStart, windows, errFetch)
 		if !ok || errFetch != nil {
 			continue
@@ -439,13 +461,6 @@ func (r *refresher) applyCheck(e pluginapi.HostAuthFileEntry, checkStart time.Ti
 	return acc, ok
 }
 
-// resetCooldown asks the proxy to stop holding an account back. A variable so tests can
-// replace the host call.
-var resetCooldown = func(authIndex string) error {
-	_, err := callHost(pluginabi.MethodHostRoutingResetCooldown, pluginapi.HostRoutingResetCooldownRequest{AuthIndex: authIndex})
-	return err
-}
-
 // clearStaleCooldown lifts the proxy's cooldown on an account whose full limit was reset
 // early: its last readings showed a limit at 100 percent, and a fresh check shows room again.
 // Without this the proxy keeps skipping the account until the reset time it was given.
@@ -466,7 +481,7 @@ func (r *refresher) clearStaleCooldown(acc accountState, wasFull bool, now time.
 	if recent {
 		return
 	}
-	if err := resetCooldown(acc.AuthIndex); err != nil {
+	if err := r.host.resetCooldown(acc.AuthIndex); err != nil {
 		// Not recorded as cleared, so the next check tries again.
 		hostLog("warn", pluginName+": clearing cooldown failed", map[string]any{"account": acc.Label, "error": err.Error()})
 		return
