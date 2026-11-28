@@ -195,20 +195,27 @@ func TestDecideSaysWhyItWaits(t *testing.T) {
 		checkedAll bool
 		want       waitReason
 		chosen     string
+		next       string
 	}{
-		{"no candidates", nil, nil, true, waitNoAccounts, ""},
+		{"no candidates", nil, nil, true, waitNoAccounts, "", ""},
 		{"other provider", []pluginapi.SchedulerAuthCandidate{cand("a", 0), {ID: "x", Provider: "gemini"}},
-			map[string]accountState{"a": {Windows: room}}, true, waitOtherProvider, ""},
-		{"first check running", two, map[string]accountState{"a": {Windows: room}}, false, waitFirstCheck, ""},
-		{"all paused", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {Unavailable: true}}, true, waitAllPaused, ""},
-		{"only expired left", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {LoginExpired: true}}, true, waitLoginExpired, ""},
-		{"no data", two, map[string]accountState{}, true, waitNoData, ""},
-		{"paused one skipped", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {Windows: later}}, true, notWaiting, "b"},
+			map[string]accountState{"a": {Windows: room}}, true, waitOtherProvider, "", ""},
+		{"first check running", two, map[string]accountState{"a": {Windows: room}}, false, waitFirstCheck, "", ""},
+		{"all paused", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {Unavailable: true}}, true, waitAllPaused, "", ""},
+		{"only expired left", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {LoginExpired: true}}, true, waitLoginExpired, "", ""},
+		{"no data", two, map[string]accountState{}, true, waitNoData, "", ""},
+		{"paused one skipped", []pluginapi.SchedulerAuthCandidate{cand("a", 0), cand("b", 0), cand("c", 0), cand("d", 0)},
+			map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {Windows: later}, "c": {Unavailable: true}, "d": {}},
+			true, notWaiting, "b", "d"},
 	}
 	for _, c := range cases {
 		d := decide(c.cands, c.accounts, pluginConfig{}, c.checkedAll, now)
-		if d.wait != c.want || d.chosenID() != c.chosen {
-			t.Errorf("%s: wait = %v, chosen = %q; want %v, %q", c.name, d.wait, d.chosenID(), c.want, c.chosen)
+		next := ""
+		if d.next >= 0 {
+			next = d.order[d.next].id
+		}
+		if d.wait != c.want || d.chosenID() != c.chosen || next != c.next {
+			t.Errorf("%s: wait = %v, chosen = %q, next = %q; want %v, %q, %q", c.name, d.wait, d.chosenID(), next, c.want, c.chosen, c.next)
 		}
 	}
 }

@@ -378,7 +378,7 @@ func (r *refresher) refreshAll() {
 			continue
 		}
 		history.add(acc, acc.FetchedAt)
-		r.clearStaleCooldown(acc, wasFull, time.Now())
+		r.clearStaleCooldown(acc, wasFull, checkStart, time.Now())
 	}
 	r.mu.Lock()
 	for id := range r.accounts {
@@ -466,13 +466,14 @@ func (r *refresher) applyCheck(e pluginapi.HostAuthFileEntry, checkStart time.Ti
 // Without this the proxy keeps skipping the account until the reset time it was given.
 // A cooldown the readings never explained is left alone: Anthropic can refuse requests for
 // reasons the usage figures do not show, and the proxy knows better then.
-// acc must be the account as it was right after a successful check.
-func (r *refresher) clearStaleCooldown(acc accountState, wasFull bool, now time.Time) {
+// acc must be the account as it was right after a successful check that started at checkStart.
+func (r *refresher) clearStaleCooldown(acc accountState, wasFull bool, checkStart, now time.Time) {
 	if !acc.Unavailable || !wasFull || acc.Disabled || acc.Problem != problemNone || acc.AuthIndex == "" {
 		return
 	}
-	// A refusal that came in after the check is newer than the reading, so leave it alone.
-	if acc.AvailabilityAt.After(acc.FetchedAt) || !hasRoom(acc, now) {
+	// A refusal since the check started is at least as new as what the check saw, and
+	// Anthropic refused for a reason, so leave that cooldown alone.
+	if acc.AvailabilityAt.After(checkStart) || !hasRoom(acc, now) {
 		return
 	}
 	r.mu.RLock()

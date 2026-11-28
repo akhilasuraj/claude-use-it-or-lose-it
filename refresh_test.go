@@ -190,4 +190,7 @@ func TestRefreshKeepsARefusalDuringTheCheck(t *testing.T) {
 	if acc := snapshotAccounts()["a"]; !acc.Unavailable || acc.CooldownModel != "m" {
 		t.Fatalf("a refusal during the check must survive it: %+v", acc)
 	}
+	if len(host.resets) != 0 {
+		t.Fatalf("resets = %v; the plugin must not lift a cooldown from a refusal during its check", host.resets)
+	}
 }

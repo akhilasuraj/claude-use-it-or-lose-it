@@ -545,24 +545,25 @@ func TestCooldownIsClearedOnlyAfterAFullLimitReset(t *testing.T) {
 	host := &fakeHost{}
 	state.host = host
 	now := time.Now()
+	start := now.Add(-time.Second) // when the check started
 	room := accountState{ID: "a", AuthIndex: "1", Unavailable: true, FetchedAt: now, Windows: map[string]usageWindow{
 		allModelsWindow: {Utilization: 41, ResetsAt: now.Add(48 * time.Hour)}, fiveHourWindow: {Utilization: 9, ResetsAt: now.Add(time.Hour)}}}
 
 	// A cooldown the readings never explained (they showed room all along) is left alone.
-	state.clearStaleCooldown(room, false, now)
+	state.clearStaleCooldown(room, false, start, now)
 	if len(host.resets) != 0 {
 		t.Fatal("an unexplained cooldown must be left to the proxy")
 	}
 	// A failed reset is not throttled, so the next check tries again.
 	host.resetErr = errors.New("host busy")
-	state.clearStaleCooldown(room, true, now)
+	state.clearStaleCooldown(room, true, start, now)
 	host.resetErr = nil
-	state.clearStaleCooldown(room, true, now)
+	state.clearStaleCooldown(room, true, start, now)
 	if len(host.resets) != 2 {
 		t.Fatalf("resets = %v; a failed reset must be retried", host.resets)
 	}
 	// After a full limit reset early it is cleared, then not again within cooldownClearEvery.
-	state.clearStaleCooldown(room, true, now.Add(time.Minute))
+	state.clearStaleCooldown(room, true, start, now.Add(time.Minute))
 	if len(host.resets) != 2 {
 		t.Fatalf("resets = %v; cleared again too soon", host.resets)
 	}
@@ -783,8 +784,9 @@ func TestPageAgreesWithPick(t *testing.T) {
 	}
 	state.mu.Lock()
 	state.accounts = map[string]accountState{
-		"a": {ID: "a", Label: "a@example.com", Windows: w(time.Hour)},
+		"a": {ID: "a", Label: "a@example.com", Windows: w(time.Hour), Unavailable: true, AvailabilityAt: now}, // paused
 		"b": {ID: "b", Label: "b@example.com", Windows: w(2 * time.Hour)},
+		"c": {ID: "c", Label: "c@example.com", Windows: w(3 * time.Hour)},
 	}
 	state.mu.Unlock()
 	hero := func() string {
@@ -792,14 +794,28 @@ func TestPageAgreesWithPick(t *testing.T) {
 		h := page[strings.Index(page, `id="inuse-title"`):]
 		return h[strings.Index(h, ">")+1 : strings.Index(h, "</h2>")]
 	}
+	picked := func() string {
+		// The proxy offers only the accounts it is not holding back.
+		req, _ := json.Marshal(pluginapi.SchedulerPickRequest{Candidates: []pluginapi.SchedulerAuthCandidate{cand("b", 0), cand("c", 0)}})
+		raw, err := pick(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env struct {
+			Result pluginapi.SchedulerPickResponse `json:"result"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatal(err)
+		}
+		return env.Result.AuthID
+	}
 	// During the first refresh pick leaves routing to the proxy, and the page says so.
 	state.checkedAll.Store(false)
-	if got := hero(); got != "Checking accounts" {
-		t.Fatalf("hero during the first check = %q", got)
+	if id, got := picked(), hero(); id != "" || got != "Checking accounts" {
+		t.Fatalf("first check: pick = %q, hero = %q", id, got)
 	}
 	state.checkedAll.Store(true)
-	cands := []pluginapi.SchedulerAuthCandidate{cand("a", 0), cand("b", 0)}
-	if got, want := hero(), decide(cands, snapshotAccounts(), pluginConfig{}, true, now).chosenID()+"@example.com"; got != want {
-		t.Fatalf("page shows %q in use, pick routes to %q", got, want)
+	if id, got := picked(), hero(); id != "b" || got != "b@example.com" {
+		t.Fatalf("pick = %q, page shows %q in use", id, got)
 	}
 }
