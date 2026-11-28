@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
@@ -880,5 +881,52 @@ func TestPageWarnsAboutUnusedQuotaAndLinksToLogin(t *testing.T) {
 	}
 	if !strings.Contains(page, `href="/management.html#/oauth" data-panel="#/oauth" target="_top">Log in again</a>`) {
 		t.Fatal("the expired-login notice needs a link to the login page")
+	}
+}
+
+func TestOnlyTheManagementRouteServesAccountData(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	currentConfig.Store(pluginConfig{HistoryDir: `C:\Users\someone\history`})
+	now := time.Now()
+	state.mu.Lock()
+	state.accounts = map[string]accountState{"a": {ID: "a", Label: "private@example.com",
+		Windows: map[string]usageWindow{allModelsWindow: {Utilization: 10, ResetsAt: now.Add(time.Hour)}}}}
+	state.mu.Unlock()
+	serve := func(path string) string {
+		req, _ := json.Marshal(managementRequest{Method: http.MethodGet, Path: path})
+		raw, err := handleResource(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env struct {
+			Result managementResponse `json:"result"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatal(err)
+		}
+		return string(env.Result.Body)
+	}
+	shell := serve("/v0/resource/plugins/" + pluginName + resourcePath)
+	for _, private := range []string{"private@example.com", "someone"} {
+		if strings.Contains(shell, private) {
+			t.Fatalf("the unauthenticated page leaks %q", private)
+		}
+	}
+	if !strings.Contains(shell, `id="keyform"`) || !strings.Contains(shell, dataPath) {
+		t.Fatal("the shell must load the data from the management route")
+	}
+	if page := serve(dataPath); !strings.Contains(page, "private@example.com") {
+		t.Fatal("the management route serves the account data")
+	}
+}
+
+func TestRegistersTheDataRoute(t *testing.T) {
+	raw, err := handleMethod(pluginabi.MethodManagementRegister, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"Path":"`+dataPath+`"`) || !strings.Contains(string(raw), `"Path":"`+resourcePath+`"`) {
+		t.Fatalf("registration = %s", raw)
 	}
 }

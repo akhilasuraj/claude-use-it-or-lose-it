@@ -12,6 +12,7 @@ How it works:
 - When a limit that was full is reset early, the proxy's cooldown for that account is cleared. Other cooldowns, such as after a rate limit while the usage figures still show room, are left to the proxy.
 - With no usage data, CLIProxyAPI's normal routing is used.
 - Keeps 15 days of usage history and shows a status page in the CLIProxyAPI management panel: pick order, burn pace, how much would go unused at reset, a warning when a reset is less than a day away with quota left, weekly usage charts per account, and login-expired warnings with a link to log in again.
+- The status page shell is public but carries no data; account data comes from an authenticated management route (/v0/management/claude-use-it-or-lose-it/status) using the management key the panel remembers, or one entered once per tab.
 - Watch-only mode shows what it would pick without changing routing.
 - Runs on Windows, macOS and Linux (amd64 and arm64).
 - Privacy: talks only to Anthropic's usage endpoint at api.anthropic.com, using the OAuth token CLIProxyAPI already has. No telemetry.

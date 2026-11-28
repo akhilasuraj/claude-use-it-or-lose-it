@@ -55,7 +55,7 @@ You need CLIProxyAPI v8.0.29 or newer, with at least one Claude account logged i
 
 2. In the management panel, open the plugin store, find **Use It or Lose It** (marked third-party) and click **Install**.
 
-The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.0.dll`, so CLIProxyAPI switches to the new version without a restart.
+The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.1.dll`, so CLIProxyAPI switches to the new version without a restart.
 
 If you installed the plugin by hand before, delete that copy from your plugins folder, so only one copy is left.
 
@@ -99,7 +99,11 @@ On/off settings accept `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0`. An unc
 
 ## Status page
 
-In the management panel, choose **Use It or Lose It** from the plugin menu. The page follows the panel's light and dark themes, works at phone width, and updates in place every minute. It shows:
+In the management panel, choose **Use It or Lose It** from the plugin menu. The page follows the panel's light and dark themes, works at phone width, and updates in place every minute.
+
+The account data is served only to requests that carry the management key. If the panel remembers your key, the page uses it; otherwise it asks for the key once per browser tab. Opening the page's address without the key shows only an empty page with the key form, so anyone who can reach the proxy's port can't see your accounts.
+
+The page shows:
 
 - the account in use now, or the account it would pick in watch-only mode. Until a refresh has checked every account once after CLIProxyAPI starts, it shows *Checking accounts* and requests use the normal routing. An account CLIProxyAPI is cooling down is never shown as in use, because the proxy doesn't offer it. The page learns about a cooldown from the refused request itself, and about its end from the next pick, so it doesn't wait for the next usage check;
 - a warning when an account's weekly limit resets within a day and at least 10% of it would go unused at the current pace (or, before the pace is known, 10% is still left);

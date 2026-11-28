@@ -87,6 +87,8 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 .notice.shadow{background:color-mix(in srgb,var(--lavender) 35%,var(--glass))}
 .notice.unused{background:color-mix(in srgb,var(--butter) 45%,var(--glass))}
 .notice a{color:inherit;font-weight:600;text-underline-offset:2px}
+.keyform{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.keyform input{flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass-strong);color:var(--ink);font:inherit}
 .about code{font-size:12px;overflow-wrap:anywhere}
 
 /* ---- hero bubble ---- */
@@ -263,23 +265,65 @@ function tick(){const now=Date.now();
   document.querySelectorAll('time[data-ago]').forEach(t=>{t.textContent=fmt(now-Date.parse(t.dateTime))+' ago';});
   document.querySelectorAll('time[data-date]:not([data-local])').forEach(t=>{t.textContent=dateFmt.format(new Date(t.dateTime));t.dataset.local='';});}
 const dateFmt=new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-let timer;
-function schedule(){clearTimeout(timer);const s=Number(root.dataset.reload)||60;timer=setTimeout(()=>pull('status'),s*1e3);}
-async function pull(url){
+// The account data comes from a management route, which needs the management key. The page
+// shell itself, served without authentication, carries none.
+const DATA='/v0/management/claude-use-it-or-lose-it/status';
+const SESSION_KEY='uiol-key';
+// The stored panel value whose key was refused, so a stale key is not retried: the proxy bans
+// the address from the whole management API after a few refused keys.
+const PANEL_BAD='uiol-panel-key-refused';
+const shell=document.getElementById('app').cloneNode(true);
+// A header value must be printable ASCII, or fetch throws before sending anything.
+const sendable=k=>/^[ -~]+$/.test(k);
+function managementKey(){
+  try{const k=sessionStorage.getItem(SESSION_KEY);if(k&&sendable(k))return {key:k};}catch{}
+  // A key the panel remembers is kept in localStorage under a fixed XOR (the panel notes it
+  // is not a security boundary). Read it so the page works without asking.
+  try{const raw=localStorage.getItem('cli-proxy-auth');
+    if(raw&&raw.startsWith('enc::v2::')&&localStorage.getItem(PANEL_BAD)!==raw){
+      const salt=new TextEncoder().encode('cli-proxy-api-webui::secure-storage|'+location.host);
+      const bin=atob(raw.slice(9));const out=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i)^salt[i%salt.length];
+      const st=JSON.parse(new TextDecoder().decode(out));const k=st&&st.state&&st.state.managementKey;
+      if(k&&sendable(String(k)))return {key:String(k),panel:raw};}}catch{}
+  return null;}
+let timer,asking=false;
+// showShell stops updates and shows msg on the empty page, with the key form if form is set.
+function showShell(msg,form){
+  if(asking)return;asking=true;clearTimeout(timer);
+  const app=shell.cloneNode(true);document.getElementById('app').replaceWith(app);
+  app.querySelector('#shell-status').textContent=msg;
+  if(form){app.querySelector('#keyform').hidden=false;app.querySelector('#key').focus();}}
+const askKey=msg=>showShell(msg,true);
+function schedule(){clearTimeout(timer);if(asking)return;const s=Number(root.dataset.reload)||60;timer=setTimeout(()=>pull(''),s*1e3);}
+async function pull(query){
+  if(asking)return;
+  const cred=managementKey();
+  if(!cred){askKey('Enter the management key to see your accounts.');return;}
   root.dataset.busy='';
   try{
-    const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+    const r=await fetch(DATA+query,{cache:'no-store',headers:{Authorization:'Bearer '+cred.key}});
+    if(r.status===401){
+      try{if(cred.panel)localStorage.setItem(PANEL_BAD,cred.panel);else sessionStorage.removeItem(SESSION_KEY);}catch{}
+      askKey('That management key was not accepted.');return;}
+    if(r.status===403){
+      // Not a wrong key: the proxy refuses this address (remote management off, or banned
+      // after too many refused keys). Asking for another key would not help.
+      let why='';try{why=(await r.json()).error||'';}catch{}
+      showShell('The proxy refused access'+(why?': '+why:'.'),false);return;}
+    if(!r.ok)throw new Error('HTTP '+r.status);
     const doc=new DOMParser().parseFromString(await r.text(),'text/html');
     const next=doc.getElementById('app');const focusId=document.activeElement&&document.activeElement.id;
     if(next){document.getElementById('app').replaceWith(next);if(window.bindCharts)window.bindCharts();}
     root.dataset.reload=doc.documentElement.dataset.reload||'60';
     const n=next&&next.querySelector('.notice');if(n&&live)live.textContent=n.textContent;
     if(focusId){const el=document.getElementById(focusId);if(el)el.focus();}
-  }catch(e){if(live)live.textContent='Could not update: '+e.message;}
+  }catch(e){if(live)live.textContent='Could not update: '+e.message;
+    const st=document.getElementById('shell-status');if(st)st.textContent='Could not load: '+e.message;}
   finally{delete root.dataset.busy;root.dataset.live='';tick();schedule();}
 }
 document.addEventListener('click',e=>{
-  const a=e.target.closest('a.refresh');if(a){e.preventDefault();pull('status?action=refresh');return;}
+  const a=e.target.closest('a.refresh');if(a){e.preventDefault();pull('?action=refresh');return;}
   // Inside the panel, open its page by route so it works wherever the panel is served from.
   const p=e.target.closest('a[data-panel]');
   if(p&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){try{if(window.parent!==window){window.parent.location.hash=p.dataset.panel;e.preventDefault();}}catch{}}
@@ -291,7 +335,14 @@ try{if(localStorage.getItem('rs-motion')==='paused')root.dataset.motion='paused'
 if(sw){sw.checked=root.dataset.motion!=='paused';
   sw.addEventListener('change',()=>{if(sw.checked)delete root.dataset.motion;else root.dataset.motion='paused';
     try{localStorage.setItem('rs-motion',sw.checked?'on':'paused');}catch{}});}
-tick();setInterval(tick,15e3);schedule();
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='keyform')return;e.preventDefault();
+  const v=e.target.querySelector('#key').value.trim();if(!v)return;
+  if(!sendable(v)){document.getElementById('shell-status').textContent='A management key uses only letters, digits and symbols.';return;}
+  try{sessionStorage.setItem(SESSION_KEY,v);}catch{}
+  asking=false;pull('');
+});
+tick();setInterval(tick,15e3);pull('');
 })();
 `
 
@@ -388,13 +439,7 @@ func renderPage(notice string, now time.Time) []byte {
 	}
 
 	var b bytes.Buffer
-	fmt.Fprintf(&b, `<!doctype html><html lang="en" data-reload="%d"><head><meta charset="utf-8">`, reload)
-	b.WriteString(`<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`)
-	fmt.Fprintf(&b, `<noscript><meta http-equiv="refresh" content="%d;url=status"></noscript>`, reload)
-	b.WriteString(`<title>` + pluginTitle + `</title><script>` + themeJS + `</script><style>` + pageStyles + `</style></head><body>`)
-	b.WriteString(`<div class="blobs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`)
-	b.WriteString(`<div id="live" class="sr-only" role="status" aria-live="polite"></div>`)
-	b.WriteString(`<main id="app">`)
+	pageStart(&b, reload)
 
 	// Sticky header.
 	b.WriteString(`<header class="bar"><div class="bar-inner"><div class="brand"><span class="logo" aria-hidden="true"></span><div><h1>` + pluginTitle + `</h1><div class="sub">`)
@@ -608,6 +653,24 @@ func renderPage(notice string, now time.Time) []byte {
 		b.WriteString(`<div class="charts">` + charts.String() + `</div></section>`)
 	}
 
+	pageEnd(&b)
+	return b.Bytes()
+}
+
+// pageStart writes the head and everything before #app's content. The page script swaps
+// only #app on each update, so what is outside it is the same for the shell and the data page.
+func pageStart(b *bytes.Buffer, reload int) {
+	fmt.Fprintf(b, `<!doctype html><html lang="en" data-reload="%d"><head><meta charset="utf-8">`, reload)
+	b.WriteString(`<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">`)
+	b.WriteString(`<title>` + pluginTitle + `</title><script>` + themeJS + `</script><style>` + pageStyles + `</style></head><body>`)
+	b.WriteString(`<div class="blobs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`)
+	b.WriteString(`<div id="live" class="sr-only" role="status" aria-live="polite"></div>`)
+	b.WriteString(`<main id="app">`)
+}
+
+// pageEnd closes #app and writes the info popover and the scripts. Like the shell, it must
+// not carry account data or anything else private: it is served without authentication.
+func pageEnd(b *bytes.Buffer) {
 	b.WriteString(`</main>`)
 	// Secondary explanation, opened from the header's info button. It sits outside #app so the
 	// periodic in-place refresh never closes it; anchor-name on #info re-tethers it after a swap.
@@ -615,12 +678,23 @@ func renderPage(notice string, now time.Time) []byte {
 	b.WriteString(`<p><b>How it picks.</b> The proxy offers only accounts it considers usable; rate-limited, cooling-down and disabled accounts are already left out. Of those, the one whose weekly limit resets soonest wins. Accounts at a full limit go last, and accounts with an expired login after them.</p>`)
 	b.WriteString(`<p><b>When it calls Anthropic.</b> Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.</p>`)
 	b.WriteString(`<p><b>Cooldowns.</b> When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while and this page shows it as cooling down. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.</p>`)
-	b.WriteString(`<p><b>History.</b> Readings are kept for ` + fmt.Sprintf("%.0f", historyRetention.Hours()/24) + ` days in <code>` + html.EscapeString(cfg.historyPath()) + `</code>. Picks and sent counts start at zero when the proxy starts.</p>`)
+	b.WriteString(`<p><b>History.</b> Readings are kept for ` + fmt.Sprintf("%.0f", historyRetention.Hours()/24) + ` days. Picks and sent counts start at zero when the proxy starts.</p>`)
 	b.WriteString(`<p><b>Settings.</b> Plugins page → ` + pluginName + `.</p>`)
 	// switch is native in Safari; role="switch" plus our own styling covers other browsers.
 	b.WriteString(`<label class="setting"><span>Background motion<span class="meta">Also off when your system reduces motion.</span></span><input id="motion" type="checkbox" switch role="switch" checked></label>`)
 	b.WriteString(`</div>`)
 	b.WriteString(`<script>` + chartJS + pageJS + `</script></body></html>`)
+}
+
+// renderShell is the page served at the resource address, which is not authenticated. It
+// carries no account data: its script loads the page from dataPath with the management key.
+func renderShell() []byte {
+	var b bytes.Buffer
+	pageStart(&b, 60)
+	b.WriteString(`<header class="bar"><div class="bar-inner"><div class="brand"><span class="logo" aria-hidden="true"></span><div><h1>` + pluginTitle + `</h1><div class="sub" id="shell-status">Loading…</div></div></div></div></header>`)
+	b.WriteString(`<form id="keyform" class="notice keyform" hidden><label for="key">Management key</label><input id="key" type="password" autocomplete="current-password" required><button class="btn" type="submit">Show accounts</button></form>`)
+	b.WriteString(`<noscript><p class="notice">This page needs JavaScript.</p></noscript>`)
+	pageEnd(&b)
 	return b.Bytes()
 }
 

@@ -18,10 +18,14 @@ import (
 )
 
 const (
-	pluginName      = "claude-use-it-or-lose-it"
-	pluginTitle     = "Use It or Lose It"
-	pluginVersion   = "1.2.0"
-	resourcePath    = "/status"
+	pluginName    = "claude-use-it-or-lose-it"
+	pluginTitle   = "Use It or Lose It"
+	pluginVersion = "1.2.1"
+	resourcePath  = "/status"
+	// dataPath is the management route that serves the page with account data. Unlike the
+	// resource address, which anyone who can reach the proxy may open, it needs the
+	// management key.
+	dataPath        = "/v0/management/" + pluginName + "/status"
 	claudeProvider  = "claude"
 	defaultInterval = 30
 	minInterval     = 5
@@ -186,6 +190,11 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		return okEnvelope(map[string]any{})
 	case pluginabi.MethodManagementRegister:
 		return okEnvelope(map[string]any{
+			"routes": []map[string]string{{
+				"Method":      http.MethodGet,
+				"Path":        dataPath,
+				"Description": "The status page with account data.",
+			}},
 			"resources": []map[string]string{{
 				"Path":        resourcePath,
 				"Menu":        pluginTitle,
@@ -444,6 +453,10 @@ func handleResource(raw []byte) ([]byte, error) {
 			return nil, fmt.Errorf("decode resource request: %w", err)
 		}
 	}
+	if req.Path != dataPath {
+		// The resource address is not authenticated, so it serves only the page shell.
+		return htmlResponse(renderShell())
+	}
 	notice := ""
 	if strings.EqualFold(req.Query.Get("action"), "refresh") {
 		if requestRefresh(false) {
@@ -452,7 +465,10 @@ func handleResource(raw []byte) ([]byte, error) {
 			notice = "A refresh is running or ran less than a minute ago, so this one was skipped."
 		}
 	}
-	body := renderPage(notice, time.Now())
+	return htmlResponse(renderPage(notice, time.Now()))
+}
+
+func htmlResponse(body []byte) ([]byte, error) {
 	return okEnvelope(managementResponse{
 		StatusCode: http.StatusOK,
 		Headers: http.Header{
