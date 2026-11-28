@@ -357,15 +357,15 @@ func renderPage(notice string, now time.Time) []byte {
 	lastPickID, lastPickAt := stats.lastID, stats.lastAt
 	stats.mu.Unlock()
 
-	// Rank enabled accounts the way the scheduler does. The scheduler is offered only accounts
-	// the proxy is not holding back; the in-use pick below skips those the same way.
+	// The same decision pick makes, over every enabled account.
 	var cands []pluginapi.SchedulerAuthCandidate
 	for id, acc := range accounts {
 		if !acc.Disabled {
 			cands = append(cands, pluginapi.SchedulerAuthCandidate{ID: id, Provider: claudeProvider, Priority: acc.Priority})
 		}
 	}
-	ranked := rankCandidates(cands, accounts, cfg, now)
+	d := decide(cands, accounts, cfg, state.checkedAll.Load(), now)
+	ranked, inUse, next := d.order, d.chosen, d.next
 	paces := map[string]pace{}
 	cyclePoints := map[string][]point{}
 	for _, rc := range ranked {
@@ -425,25 +425,6 @@ func renderPage(notice string, now time.Time) []byte {
 		b.WriteString(`<p class="notice shadow"><b>Watch only.</b> Requests use the normal routing. The page shows which account this plugin would pick, so you can compare before turning it on.</p>`)
 	}
 
-	// The proxy never offers an account it is cooling down, so the pick is the first ranked
-	// account that is not cooling down, provided it has reset data. The next one after it is
-	// the one that takes over.
-	inUse, next := -1, -1
-	for i, rc := range ranked {
-		if accounts[rc.id].Unavailable {
-			continue
-		}
-		if inUse < 0 {
-			if !rc.hasReset {
-				break
-			}
-			inUse = i
-			continue
-		}
-		next = i
-		break
-	}
-
 	// Hero: the account in use, i.e. the one the scheduler picks for every request right now.
 	b.WriteString(`<div class="hero-wrap"><section class="hero" aria-labelledby="inuse-title">`)
 	if inUse >= 0 {
@@ -472,19 +453,14 @@ func renderPage(notice string, now time.Time) []byte {
 	} else {
 		b.WriteString(bubbleHTML(0, 120))
 		title, text := "No data yet", "Until reset times arrive, requests use the normal routing strategy."
-		available, expired := 0, 0
-		for _, rc := range ranked {
-			if !accounts[rc.id].Unavailable {
-				available++
-				if rc.expired {
-					expired++
-				}
-			}
-		}
-		switch {
-		case len(ranked) > 0 && available == 0:
+		switch d.wait {
+		case waitNoAccounts:
+			title, text = "No accounts yet", "Add a Claude account on the Auth Files page."
+		case waitFirstCheck:
+			title, text = "Checking accounts", "Until every account has been checked once, requests use the normal routing strategy."
+		case waitAllPaused:
 			title, text = "Every account is cooling down", "The proxy is holding all accounts back. Requests can go out again when a cooldown ends."
-		case available > 0 && expired == available:
+		case waitLoginExpired:
 			title, text = "Login expired", "Every available account needs a new login. Until then requests use the normal routing strategy."
 		}
 		fmt.Fprintf(&b, `<div><span class="eyebrow">Waiting</span><h2 id="inuse-title">%s</h2><p>%s</p></div>`, title, text)

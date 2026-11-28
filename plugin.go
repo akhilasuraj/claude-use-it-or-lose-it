@@ -282,10 +282,7 @@ func pick(raw []byte) ([]byte, error) {
 	}
 	cfg := loadedConfig()
 	markOffered(req.Candidates)
-	id := ""
-	if state.checkedAll.Load() {
-		id = choose(req.Candidates, snapshotAccounts(), cfg, time.Now())
-	}
+	id := decide(req.Candidates, snapshotAccounts(), cfg, state.checkedAll.Load(), time.Now()).chosenID()
 	if id == "" {
 		// Leave the decision to the configured built-in routing strategy.
 		return okEnvelope(pluginapi.SchedulerPickResponse{Handled: false})
@@ -298,22 +295,83 @@ func pick(raw []byte) ([]byte, error) {
 	return okEnvelope(pluginapi.SchedulerPickResponse{AuthID: id, Handled: true})
 }
 
-// choose returns the candidate ID to use, or "" to fall back to the built-in strategy.
-// It only reads cached data and never performs network calls.
-func choose(cands []pluginapi.SchedulerAuthCandidate, accounts map[string]accountState, cfg pluginConfig, now time.Time) string {
-	if len(cands) == 0 {
+// waitReason says why the plugin leaves a pick to the normal routing.
+type waitReason int
+
+const (
+	notWaiting        waitReason = iota // an account was chosen
+	waitNoAccounts                      // there are no candidates
+	waitOtherProvider                   // another provider could serve this request
+	waitFirstCheck                      // no refresh has checked every account yet
+	waitAllPaused                       // the proxy is holding every account back
+	waitLoginExpired                    // every account that could be used needs a new login
+	waitNoData                          // the account that would come first has no reset data
+)
+
+// decision is the plugin's routing decision: the order it ranks the accounts in, the account
+// it picks, the one that takes over after that, and why it picks none. pick and the status
+// page both read it, so the page shows what routing does.
+type decision struct {
+	order  []rankedCandidate // best first
+	chosen int               // index in order, or -1 when the normal routing decides
+	next   int               // index in order of the account that takes over, or -1
+	wait   waitReason        // why chosen is -1
+}
+
+func (d decision) chosenID() string {
+	if d.chosen < 0 {
 		return ""
+	}
+	return d.order[d.chosen].id
+}
+
+// decide makes the routing decision for these candidates from cached data only; it never
+// performs network calls. checkedAll says whether a refresh has checked every account yet:
+// until then the readings cover only some accounts, and ordering by them would favour
+// whichever were checked first. An account the proxy is holding back (Unavailable) keeps its
+// place in the order but is never chosen. The proxy does not offer such accounts to pick, so
+// this matters for the page, which ranks every enabled account.
+func decide(cands []pluginapi.SchedulerAuthCandidate, accounts map[string]accountState, cfg pluginConfig, checkedAll bool, now time.Time) decision {
+	d := decision{chosen: -1, next: -1}
+	if len(cands) == 0 {
+		d.wait = waitNoAccounts
+		return d
 	}
 	for _, c := range cands {
 		if !isClaude(c.Provider) {
-			return "" // another provider could serve this request
+			d.wait = waitOtherProvider
+			return d
 		}
 	}
-	ranked := rankCandidates(cands, accounts, cfg, now)
-	if len(ranked) == 0 || !ranked[0].hasReset {
-		return "" // no usage data for the account that would come first
+	d.order = rankCandidates(cands, accounts, cfg, now)
+	if !checkedAll {
+		d.wait = waitFirstCheck
+		return d
 	}
-	return ranked[0].id
+	first, next := -1, -1
+	for i, rc := range d.order {
+		if accounts[rc.id].Unavailable {
+			continue
+		}
+		if first < 0 {
+			first = i
+			continue
+		}
+		next = i
+		break
+	}
+	switch {
+	case first < 0:
+		d.wait = waitAllPaused
+	case d.order[first].expired:
+		// Expired logins are ranked last, so every account that could be used has one.
+		d.wait = waitLoginExpired
+	case !d.order[first].hasReset:
+		d.wait = waitNoData
+	default:
+		d.chosen, d.next = first, next
+	}
+	return d
 }
 
 type rankedCandidate struct {

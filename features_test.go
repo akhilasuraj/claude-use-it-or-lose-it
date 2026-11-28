@@ -781,3 +781,33 @@ func TestNoRoutingUntilEveryAccountWasChecked(t *testing.T) {
 		t.Fatal("once every account was checked, the plugin picks")
 	}
 }
+
+func TestPageAgreesWithPick(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	now := time.Now()
+	w := func(d time.Duration) map[string]usageWindow {
+		return map[string]usageWindow{allModelsWindow: {Utilization: 10, ResetsAt: now.Add(d)}, fiveHourWindow: {Utilization: 0}}
+	}
+	state.mu.Lock()
+	state.accounts = map[string]accountState{
+		"a": {ID: "a", Label: "a@example.com", Windows: w(time.Hour)},
+		"b": {ID: "b", Label: "b@example.com", Windows: w(2 * time.Hour)},
+	}
+	state.mu.Unlock()
+	hero := func() string {
+		page := string(renderPage("", now))
+		h := page[strings.Index(page, `id="inuse-title"`):]
+		return h[strings.Index(h, ">")+1 : strings.Index(h, "</h2>")]
+	}
+	// During the first refresh pick leaves routing to the proxy, and the page says so.
+	state.checkedAll.Store(false)
+	if got := hero(); got != "Checking accounts" {
+		t.Fatalf("hero during the first check = %q", got)
+	}
+	state.checkedAll.Store(true)
+	cands := []pluginapi.SchedulerAuthCandidate{cand("a", 0), cand("b", 0)}
+	if got, want := hero(), decide(cands, snapshotAccounts(), pluginConfig{}, true, now).chosenID()+"@example.com"; got != want {
+		t.Fatalf("page shows %q in use, pick routes to %q", got, want)
+	}
+}

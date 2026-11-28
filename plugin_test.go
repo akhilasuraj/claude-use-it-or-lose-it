@@ -177,3 +177,38 @@ func TestNoDataRanksAheadOfFull(t *testing.T) {
 		t.Fatalf("choose = %q; want the normal routing", id)
 	}
 }
+
+// choose is the account pick would route to, once every account has been checked.
+func choose(cands []pluginapi.SchedulerAuthCandidate, accounts map[string]accountState, cfg pluginConfig, now time.Time) string {
+	return decide(cands, accounts, cfg, true, now).chosenID()
+}
+
+func TestDecideSaysWhyItWaits(t *testing.T) {
+	now := time.Now()
+	room := map[string]usageWindow{allModelsWindow: {Utilization: 10, ResetsAt: now.Add(time.Hour)}}
+	later := map[string]usageWindow{allModelsWindow: {Utilization: 10, ResetsAt: now.Add(2 * time.Hour)}}
+	two := []pluginapi.SchedulerAuthCandidate{cand("a", 0), cand("b", 0)}
+	cases := []struct {
+		name       string
+		cands      []pluginapi.SchedulerAuthCandidate
+		accounts   map[string]accountState
+		checkedAll bool
+		want       waitReason
+		chosen     string
+	}{
+		{"no candidates", nil, nil, true, waitNoAccounts, ""},
+		{"other provider", []pluginapi.SchedulerAuthCandidate{cand("a", 0), {ID: "x", Provider: "gemini"}},
+			map[string]accountState{"a": {Windows: room}}, true, waitOtherProvider, ""},
+		{"first check running", two, map[string]accountState{"a": {Windows: room}}, false, waitFirstCheck, ""},
+		{"all paused", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {Unavailable: true}}, true, waitAllPaused, ""},
+		{"only expired left", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {LoginExpired: true}}, true, waitLoginExpired, ""},
+		{"no data", two, map[string]accountState{}, true, waitNoData, ""},
+		{"paused one skipped", two, map[string]accountState{"a": {Unavailable: true, Windows: room}, "b": {Windows: later}}, true, notWaiting, "b"},
+	}
+	for _, c := range cases {
+		d := decide(c.cands, c.accounts, pluginConfig{}, c.checkedAll, now)
+		if d.wait != c.want || d.chosenID() != c.chosen {
+			t.Errorf("%s: wait = %v, chosen = %q; want %v, %q", c.name, d.wait, d.chosenID(), c.want, c.chosen)
+		}
+	}
+}
