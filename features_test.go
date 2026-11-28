@@ -64,6 +64,7 @@ func resetGlobals(t *testing.T) {
 	state.accounts = map[string]accountState{}
 	state.lastRun, state.nextRun, state.lastErr = time.Time{}, time.Time{}, ""
 	state.running, state.cleared = false, map[string]time.Time{}
+	state.checkedAll.Store(true)
 	state.mu.Unlock()
 	stats.mu.Lock()
 	stats.counts, stats.served = map[string]int64{}, map[string]int64{}
@@ -91,7 +92,7 @@ func TestHandleUsageUpdatesAccountFromHeaders(t *testing.T) {
 	handleUsage(raw)
 
 	acc := snapshotAccounts()["a"]
-	if acc.Windows["seven_day"].Utilization != 25 || acc.Error != "" || acc.HeadersAt.IsZero() {
+	if acc.Windows["seven_day"].Utilization != 25 || acc.Error != "" || acc.ServedAt.IsZero() {
 		t.Fatalf("account after header update = %+v", acc)
 	}
 	if n := servedCount("a"); n != 1 {
@@ -435,14 +436,14 @@ func TestLateServedRecordClearsProblem(t *testing.T) {
 	now := time.Now()
 	state.mu.Lock()
 	state.accounts = map[string]accountState{"a": {ID: "a", Label: "a@example.com",
-		HeadersAt: now, Problem: problemUnauthorized, FailCount: 2, LoginExpired: true}}
+		Problem: problemUnauthorized, FailCount: 2, LoginExpired: true}}
 	state.mu.Unlock()
-	// A record whose reading is older than HeadersAt still proves the login works.
+	// A record whose reading is old still proves the login works.
 	applyHeaderWindows("a", map[string]usageWindow{"seven_day": {Utilization: 5, At: now.Add(-time.Minute)}}, now.Add(-time.Minute))
 	state.mu.RLock()
 	acc := state.accounts["a"]
 	state.mu.RUnlock()
-	if acc.LoginExpired || acc.ServedAt.IsZero() || !acc.HeadersAt.Equal(now) {
+	if acc.LoginExpired || acc.ServedAt.IsZero() {
 		t.Fatalf("late record: %+v", acc)
 	}
 }
@@ -469,36 +470,6 @@ func TestMergeCheckedTrustsTheCheck(t *testing.T) {
 	}
 	if _, ok := prev["seven_day_opus"]; !ok {
 		t.Fatal("the input map was changed")
-	}
-}
-
-func TestKeepLiveUpdatesDuringRefresh(t *testing.T) {
-	start := time.Now()
-	served := start.Add(time.Second)
-	// As refreshAll builds them: a's check succeeded (fresh readings), b's failed (old ones kept).
-	next := map[string]accountState{
-		"a": {ID: "a", FetchedAt: start.Add(2 * time.Second), Problem: problemOther, FailCount: 1, LoginExpired: true,
-			Windows: map[string]usageWindow{"seven_day": {Utilization: 10, At: start.Add(2 * time.Second)}}},
-		"b": {ID: "b", Problem: problemOther, FailCount: 1, FetchedAt: start.Add(-time.Hour),
-			Windows: map[string]usageWindow{"seven_day": {Utilization: 30, At: start.Add(-time.Hour)}}},
-	}
-	current := map[string]accountState{
-		"a": {ID: "a", ServedAt: served, HeadersAt: served, Windows: map[string]usageWindow{
-			"seven_day":      {Utilization: 9, At: served},
-			"seven_day_opus": {Utilization: 5, At: start.Add(-time.Hour)},
-		}},
-		"b": {ID: "b"},
-	}
-	keepLiveUpdates(next, current, start)
-	a := next["a"]
-	if a.LoginExpired || a.Problem != problemNone || !a.ServedAt.Equal(served) {
-		t.Fatalf("a served request must clear the problem: %+v", a)
-	}
-	if _, ok := a.Windows["seven_day_opus"]; ok || a.Windows["seven_day"].Utilization != 10 {
-		t.Fatalf("windows %+v", a.Windows)
-	}
-	if next["b"].Problem != problemOther {
-		t.Fatal("an account with no served request keeps its problem")
 	}
 }
 
@@ -582,25 +553,24 @@ func TestCooldownIsClearedOnlyAfterAFullLimitReset(t *testing.T) {
 	}
 	t.Cleanup(func() { resetCooldown = orig })
 	now := time.Now()
-	start := now.Add(-time.Second)
 	room := accountState{ID: "a", AuthIndex: "1", Unavailable: true, FetchedAt: now, Windows: map[string]usageWindow{
 		allModelsWindow: {Utilization: 41, ResetsAt: now.Add(48 * time.Hour)}, fiveHourWindow: {Utilization: 9, ResetsAt: now.Add(time.Hour)}}}
 
 	// A cooldown the readings never explained (they showed room all along) is left alone.
-	state.clearStaleCooldown(room, false, start, now)
+	state.clearStaleCooldown(room, false, now)
 	if len(calls) != 0 {
 		t.Fatal("an unexplained cooldown must be left to the proxy")
 	}
 	// A failed reset is not throttled, so the next check tries again.
 	fail = true
-	state.clearStaleCooldown(room, true, start, now)
+	state.clearStaleCooldown(room, true, now)
 	fail = false
-	state.clearStaleCooldown(room, true, start, now)
+	state.clearStaleCooldown(room, true, now)
 	if len(calls) != 2 {
 		t.Fatalf("calls = %v; a failed reset must be retried", calls)
 	}
 	// After a full limit reset early it is cleared, then not again within cooldownClearEvery.
-	state.clearStaleCooldown(room, true, start, now.Add(time.Minute))
+	state.clearStaleCooldown(room, true, now.Add(time.Minute))
 	if len(calls) != 2 {
 		t.Fatalf("calls = %v; cleared again too soon", calls)
 	}
@@ -627,20 +597,6 @@ func TestRateLimitHeadersMarkTheLimitFull(t *testing.T) {
 	}
 }
 
-func TestRefreshKeepsCooldownSeenDuringIt(t *testing.T) {
-	start := time.Now()
-	// As refreshAll builds them: availability from the credential list read at the start.
-	next := map[string]accountState{"a": {ID: "a", AvailabilityAt: start}, "b": {ID: "b", Unavailable: true, AvailabilityAt: start}}
-	current := map[string]accountState{
-		"a": {ID: "a", Unavailable: true, AvailabilityAt: start.Add(time.Second), CooldownModel: "m"}, // refused during the refresh
-		"b": {ID: "b", AvailabilityAt: start.Add(time.Second)},                                        // offered during the refresh
-	}
-	keepLiveUpdates(next, current, start)
-	if !next["a"].Unavailable || next["a"].CooldownModel != "m" || next["b"].Unavailable {
-		t.Fatalf("updates seen during the refresh were lost: %+v", next)
-	}
-}
-
 func TestRenewingKeepsQuickRetriesAfterOtherFailures(t *testing.T) {
 	a := accountState{Problem: problemRenewing, FailCount: 3, FailStreak: retryChecks + 2}
 	if !a.retrySoon() {
@@ -649,21 +605,6 @@ func TestRenewingKeepsQuickRetriesAfterOtherFailures(t *testing.T) {
 	a.FailCount = renewingChecks + 1
 	if a.retrySoon() {
 		t.Fatal("the quick retries stop once renewing has run its course")
-	}
-}
-
-func TestLateRecordIsKeptWhenTheCheckFailed(t *testing.T) {
-	start := time.Now()
-	old := start.Add(-time.Hour)
-	// The check failed, so next carries the old readings; a record from just before the
-	// refresh started arrived while it ran.
-	next := map[string]accountState{"a": {ID: "a", FetchedAt: old, HeadersAt: old, Problem: problemOther, FailCount: 1,
-		Windows: map[string]usageWindow{"seven_day": {Utilization: 30, At: old}}}}
-	current := map[string]accountState{"a": {ID: "a", FetchedAt: old, HeadersAt: start.Add(-time.Second), ServedAt: start.Add(5 * time.Second),
-		Windows: map[string]usageWindow{"seven_day": {Utilization: 35, At: start.Add(-time.Second)}}}}
-	keepLiveUpdates(next, current, start)
-	if got := next["a"].Windows["seven_day"].Utilization; got != 35 {
-		t.Fatalf("utilization = %v; the newer reading must win when the check failed", got)
 	}
 }
 
@@ -701,5 +642,142 @@ func TestRefusalBeforeAPickArrivingAfterItIsIgnored(t *testing.T) {
 	markRateLimited("a", "m", nil, refused)
 	if snapshotAccounts()["a"].Unavailable {
 		t.Fatal("a refusal from before the last pick must not pause the account")
+	}
+}
+
+func entry(id string) pluginapi.HostAuthFileEntry {
+	return pluginapi.HostAuthFileEntry{ID: id, AuthIndex: id, Name: id + ".json", Provider: "claude"}
+}
+
+func TestServedRequestDuringACheck(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	start := time.Now()
+	state.mu.Lock()
+	state.accounts = map[string]accountState{
+		"a": {ID: "a", Problem: problemOther, FailCount: 1, LoginExpired: true, Windows: map[string]usageWindow{
+			"seven_day_opus": {Utilization: 5, At: start.Add(-time.Hour)}}},
+		"b": {ID: "b", Problem: problemOther, FailCount: 1, FailStreak: 1},
+		"c": {ID: "c"},
+	}
+	state.mu.Unlock()
+	// a: a request is served while its check is in flight, then the check succeeds.
+	applyHeaderWindows("a", map[string]usageWindow{"seven_day": {Utilization: 9, At: start.Add(time.Second)}}, start.Add(time.Second))
+	state.applyCheck(entry("a"), start, map[string]usageWindow{"seven_day": {Utilization: 10, At: start.Add(2 * time.Second)}}, nil)
+	// b: nothing served, the check fails again.
+	state.applyCheck(entry("b"), start, nil, errors.New("network down"))
+	// c: a request is served while its check is in flight, then the check fails.
+	applyHeaderWindows("c", map[string]usageWindow{"seven_day": {Utilization: 3, At: start.Add(time.Second)}}, start.Add(time.Second))
+	state.applyCheck(entry("c"), start, nil, errors.New("network down"))
+
+	got := snapshotAccounts()
+	a := got["a"]
+	if a.LoginExpired || a.Problem != problemNone {
+		t.Fatalf("a good check clears the problem: %+v", a)
+	}
+	if _, ok := a.Windows["seven_day_opus"]; ok || a.Windows["seven_day"].Utilization != 10 {
+		t.Fatalf("the check is the authority for its windows: %+v", a.Windows)
+	}
+	if b := got["b"]; b.Problem != problemOther || b.FailCount != 2 || b.FailStreak != 2 {
+		t.Fatalf("a repeated failure is counted: %+v", b)
+	}
+	if c := got["c"]; c.Problem != problemNone || c.Windows["seven_day"].Utilization != 3 {
+		t.Fatalf("a request served during the check outdates its failure: %+v", c)
+	}
+}
+
+func TestListingKeepsCooldownChangesSeenSinceItWasRead(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	listedAt := time.Now()
+	state.mu.Lock()
+	state.accounts = map[string]accountState{"a": {ID: "a"}, "b": {ID: "b", Unavailable: true}}
+	state.mu.Unlock()
+	// After the list was read, a was refused and b was offered by a pick.
+	markRateLimited("a", "m", nil, listedAt.Add(time.Second))
+	markOffered([]pluginapi.SchedulerAuthCandidate{{ID: "b", Provider: "claude"}})
+	b := entry("b")
+	b.Unavailable = true
+	state.applyListing(entry("a"), listedAt)
+	state.applyListing(b, listedAt)
+	got := snapshotAccounts()
+	if !got["a"].Unavailable || got["a"].CooldownModel != "m" || got["b"].Unavailable {
+		t.Fatalf("updates newer than the listing were lost: %+v", got)
+	}
+	// A later listing is newer than both, so it wins.
+	state.applyListing(b, time.Now().Add(time.Second))
+	if !snapshotAccounts()["b"].Unavailable {
+		t.Fatal("a newer listing must be applied")
+	}
+}
+
+func TestFailedCheckKeepsNewerReadings(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	start := time.Now()
+	old := start.Add(-time.Hour)
+	state.mu.Lock()
+	state.accounts = map[string]accountState{"a": {ID: "a", FetchedAt: old,
+		Windows: map[string]usageWindow{"seven_day": {Utilization: 30, At: old}}}}
+	state.mu.Unlock()
+	// A record from just before the check arrives while it runs; then the check fails. (The
+	// old whole-map refresh lost this reading, because the failed check carried the old one.)
+	markRateLimited("a", "m", map[string]usageWindow{"seven_day": {Utilization: 35, At: start.Add(-time.Second)}}, start.Add(-time.Second))
+	state.applyCheck(entry("a"), start, nil, errors.New("network down"))
+	acc := snapshotAccounts()["a"]
+	if got := acc.Windows["seven_day"].Utilization; got != 35 || acc.Problem != problemOther {
+		t.Fatalf("utilization = %v, problem = %v; the newer reading must be kept when the check fails", got, acc.Problem)
+	}
+}
+
+func TestNewAccountIsAddedByTheListing(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	e := entry("a")
+	e.Email, e.Disabled = "a@example.com", true
+	if state.applyListing(e, time.Now()) {
+		t.Fatal("a new account cannot have been full")
+	}
+	acc, ok := snapshotAccounts()["a"]
+	if !ok || acc.Label != "a@example.com" || !acc.Disabled {
+		t.Fatalf("listed account %+v", acc)
+	}
+	// Request records and picks for an account the refresh has not listed are ignored.
+	applyHeaderWindows("x", map[string]usageWindow{"seven_day": {Utilization: 1, At: time.Now()}}, time.Now())
+	markOffered([]pluginapi.SchedulerAuthCandidate{{ID: "y", Provider: "claude"}})
+	if len(snapshotAccounts()) != 1 {
+		t.Fatal("unknown accounts must not be added")
+	}
+}
+
+func TestNoRoutingUntilEveryAccountWasChecked(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	now := time.Now()
+	state.mu.Lock()
+	state.accounts["a"] = accountState{ID: "a", Windows: map[string]usageWindow{"seven_day": {ResetsAt: now.Add(time.Hour)}}}
+	state.mu.Unlock()
+	req, _ := json.Marshal(pluginapi.SchedulerPickRequest{Candidates: []pluginapi.SchedulerAuthCandidate{cand("a", 0), cand("b", 0)}})
+	handled := func() bool {
+		raw, err := pick(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var env struct {
+			Result pluginapi.SchedulerPickResponse `json:"result"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatal(err)
+		}
+		return env.Result.Handled
+	}
+	// The first refresh has checked a but not b yet.
+	state.checkedAll.Store(false)
+	if handled() {
+		t.Fatal("a pick during the first refresh must use the normal routing")
+	}
+	state.checkedAll.Store(true)
+	if !handled() {
+		t.Fatal("once every account was checked, the plugin picks")
 	}
 }

@@ -282,7 +282,10 @@ func pick(raw []byte) ([]byte, error) {
 	}
 	cfg := loadedConfig()
 	markOffered(req.Candidates)
-	id := choose(req.Candidates, snapshotAccounts(), cfg, time.Now())
+	id := ""
+	if state.checkedAll.Load() {
+		id = choose(req.Candidates, snapshotAccounts(), cfg, time.Now())
+	}
 	if id == "" {
 		// Leave the decision to the configured built-in routing strategy.
 		return okEnvelope(pluginapi.SchedulerPickResponse{Handled: false})

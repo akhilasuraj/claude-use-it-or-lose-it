@@ -110,22 +110,16 @@ func parseResetHeader(raw string) (time.Time, bool) {
 // applyHeaderWindows merges header-derived windows into the cached account and records a
 // history sample. Accounts the timed check has not listed yet are ignored.
 func applyHeaderWindows(authID string, windows map[string]usageWindow, at time.Time) {
-	state.mu.Lock()
-	acc, ok := state.accounts[authID]
-	if !ok {
-		state.mu.Unlock()
-		return
+	served := time.Now()
+	acc, ok := state.updateAccount(authID, func(acc *accountState) {
+		acc.Windows = mergeWindows(acc.Windows, windows)
+		// A served request proves the credential works, so a stale check error no longer applies.
+		acc.clearProblem()
+		acc.ServedAt = served
+	})
+	if ok {
+		history.add(acc, at)
 	}
-	acc.Windows = mergeWindows(acc.Windows, windows)
-	// A served request proves the credential works, so a stale fetch error no longer applies.
-	acc.clearProblem()
-	if at.After(acc.HeadersAt) {
-		acc.HeadersAt = at
-	}
-	acc.ServedAt = time.Now()
-	state.accounts[authID] = acc
-	state.mu.Unlock()
-	history.add(acc, at)
 }
 
 // markRateLimited records a request Anthropic refused with a rate limit: the proxy now holds
@@ -133,26 +127,15 @@ func applyHeaderWindows(authID string, windows map[string]usageWindow, at time.T
 // it does not clear a failed check. The proxy may hold the account back for that model only;
 // the next pick for another model offers it again, and markOffered then clears the mark.
 func markRateLimited(authID, model string, windows map[string]usageWindow, at time.Time) {
-	state.mu.Lock()
-	acc, ok := state.accounts[authID]
-	if !ok {
-		state.mu.Unlock()
-		return
-	}
-	if len(windows) > 0 {
+	acc, ok := state.updateAccount(authID, func(acc *accountState) {
 		acc.Windows = mergeWindows(acc.Windows, windows)
-		if at.After(acc.HeadersAt) {
-			acc.HeadersAt = at
+		// Records come through a queue, so a refusal can arrive after the cooldown it caused
+		// has ended and a pick has offered the account again. Order by when it happened.
+		if at.After(acc.AvailabilityAt) {
+			acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt, acc.CooldownModel = true, time.Time{}, at, model
 		}
-	}
-	// Records come through a queue, so a refusal can arrive after the cooldown it caused has
-	// ended and a pick has offered the account again. Order by when it happened.
-	if at.After(acc.AvailabilityAt) {
-		acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt, acc.CooldownModel = true, time.Time{}, at, model
-	}
-	state.accounts[authID] = acc
-	state.mu.Unlock()
-	if len(windows) > 0 {
+	})
+	if ok && len(windows) > 0 {
 		history.add(acc, at)
 	}
 }
