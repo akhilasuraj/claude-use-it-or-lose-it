@@ -55,7 +55,7 @@ You need CLIProxyAPI v8.0.29 or newer, with at least one Claude account logged i
 
 2. In the management panel, open the plugin store, find **Use It or Lose It** (marked third-party) and click **Install**.
 
-The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.1.dll`, so CLIProxyAPI switches to the new version without a restart.
+The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to the new version without a restart.
 
 If you installed the plugin by hand before, delete that copy from your plugins folder, so only one copy is left.
 

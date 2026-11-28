@@ -162,20 +162,53 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
 }
 @keyframes pop{from{opacity:0;translate:0 14px;scale:.97}}
 
-/* narrow: stack each row into a bubble card */
-@container tbl (width < 700px){
+/* medium: still a table, so the figures can be compared down each column; just tighter */
+@container tbl (600px <= width < 700px){
+  table{border-spacing:0 8px}
+  thead th{font-size:10.5px;padding:4px 8px 0;white-space:nowrap}
+  tbody th,tbody td{padding:10px 8px}
+  tbody th{padding-inline-start:12px;border-radius:20px 0 0 20px}
+  tbody td:last-child{padding-inline-end:12px;border-radius:0 20px 20px 0}
+  .acct{gap:8px}
+  .rank{width:26px;height:26px;font-size:12.5px}
+  .name{font-size:13px}
+  .meta{font-size:11px}
+  .gauge{gap:6px}
+  .gauge .bubble{--size:26px}
+  progress{inline-size:64px;block-size:6px;margin-top:4px}
+  .pill{font-size:11.5px;padding:2px 8px;white-space:nowrap}
+}
+
+/* narrow: each account becomes a short row: name and status, then the figures side by side */
+@container tbl (width < 600px){
   table,thead,tbody,tr,th,td,caption{display:block}
   thead{display:none}
   caption{padding-bottom:10px}
   table{border-spacing:0}
-  tbody tr{margin-block-end:14px;border-radius:28px;background:var(--glass);border:1px solid var(--line);overflow:clip}
-  tbody th,tbody td{background:transparent;border:0;border-radius:0;padding:10px 16px;-webkit-backdrop-filter:none;backdrop-filter:none}
-  tbody th{padding-top:16px}
-  tbody td:last-child{border:0;border-radius:0;padding-bottom:16px}
-  tbody td{display:grid;grid-template-columns:8.5rem 1fr;gap:10px;align-items:center}
-  tbody td::before{content:attr(data-label);font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:10px;padding:12px 16px 14px;margin-block-end:10px;
+    border-radius:22px;background:var(--glass);border:1px solid var(--line);overflow:clip}
   tbody tr.is-inuse{background:color-mix(in srgb,var(--mint) 30%,var(--glass))}
-  tbody tr.is-inuse th,tbody tr.is-inuse td{background:transparent}
+  tbody th,tbody td,tbody tr.is-inuse th,tbody tr.is-inuse td{background:transparent;border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+  tbody th{grid-column:1 / 4;grid-row:1;padding:0;align-self:center}
+  tbody th:only-child{grid-column:1 / -1}
+  tbody td:last-child{grid-column:4;grid-row:1;padding:0;justify-self:end;align-self:center;border:0}
+  tbody td{display:flex;flex-direction:column;align-items:flex-start;gap:2px;grid-row:2;padding:10px 10px 0 0;border-top:1px solid var(--line)}
+  tbody td::before{content:attr(data-label);font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  tbody td:last-child::before{content:none}
+  .acct .meta{display:none}
+  .rank{width:28px;height:28px;font-size:13px}
+  td .meta{font-size:11.5px}
+  .gauge{gap:8px}
+  .gauge .bubble{--size:26px}
+  progress{inline-size:100%;max-inline-size:110px;block-size:7px;margin-top:4px}
+}
+/* phone: the figures in two columns */
+@container tbl (width < 440px){
+  tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+  tbody th{grid-column:1}
+  tbody td:last-child{grid-column:2}
+  tbody td{grid-row:auto}
+  tbody td:nth-child(4),tbody td:nth-child(5){border-top:0;padding-top:0}
 }
 
 /* ---- info popover ---- */
