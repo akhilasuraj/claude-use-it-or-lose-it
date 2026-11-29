@@ -478,18 +478,16 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
       <ol class="steps">
         <li class="glass">
           <div>
-            <h3>Add the plugin's registry</h3>
-            <p>Add this registry to <code>config.yaml</code>. The official registry stays included.</p>
+            <h3>Enable plugins</h3>
+            <p>Use It or Lose It is in the official CLIProxyAPI plugin store. Make sure plugins are enabled in <code>config.yaml</code>.</p>
             <div class="code">
               <span class="label">config.yaml</span>
               <span class="copy">
-                <button type="button" class="copy-button" command="--copy" commandfor="registry-snippet" aria-label="Copy registry snippet">Copy</button>
+                <button type="button" class="copy-button" command="--copy" commandfor="registry-snippet" aria-label="Copy config snippet">Copy</button>
                 <span class="tip" role="status"></span>
               </span>
-<pre tabindex="0" aria-label="config.yaml registry example"><code id="registry-snippet">plugins:
-  enabled: true
-  store-sources:
-    - "https://akhilasuraj.github.io/claude-use-it-or-lose-it/registry.json"</code></pre>
+<pre tabindex="0" aria-label="config.yaml plugins example"><code id="registry-snippet">plugins:
+  enabled: true</code></pre>
             </div>
           </div>
         </li>

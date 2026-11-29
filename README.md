@@ -44,20 +44,22 @@ You need CLIProxyAPI v8.0.29 or newer, with at least one Claude account logged i
 
 ### From the plugin store (recommended)
 
-1. Add this plugin's registry to `config.yaml`. The official registry stays included.
+The plugin is listed in the official CLIProxyAPI plugin store.
+
+1. Make sure plugins are enabled in `config.yaml`:
 
    ```yaml
    plugins:
      enabled: true
-     store-sources:
-       - "https://akhilasuraj.github.io/claude-use-it-or-lose-it/registry.json"
    ```
 
-2. In the management panel, open the plugin store, find **Use It or Lose It** (marked third-party) and click **Install**.
+2. In the management panel, open the plugin store, find **Use It or Lose It** and click **Install**.
 
 The store downloads the build for your system and checks it against the release's `checksums.txt`. When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to the new version without a restart.
 
 If you installed the plugin by hand before, delete that copy from your plugins folder, so only one copy is left.
+
+If you installed it from this plugin's own registry (`https://akhilasuraj.github.io/claude-use-it-or-lose-it/registry.json` under `plugins.store-sources`), switch to the official store: remove that line, and under `plugins.configs.claude-use-it-or-lose-it.store` set `source-id: official`, `source-name: Official` and `source-url: https://raw.githubusercontent.com/router-for-me/CLIProxyAPI-Plugins-Store/main/registry.json`. Nothing is reinstalled and your settings stay. Otherwise the store keeps treating the plugin as installed from the old registry and won't offer updates from the official one.
 
 ### By hand
 
