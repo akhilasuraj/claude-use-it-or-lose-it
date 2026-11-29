@@ -390,6 +390,7 @@ func (r *refresher) refreshAll() {
 	r.mu.Unlock()
 	r.checkedAll.Store(true)
 	history.save()
+	costs.save()
 	hostLog("info", pluginName+": checked usage", map[string]any{"accounts": len(entries)})
 }
 

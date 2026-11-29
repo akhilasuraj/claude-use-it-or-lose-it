@@ -36,7 +36,7 @@
   "description": "A CLIProxyAPI plugin that sends each request to the Claude account whose weekly limit resets soonest, so quota that is about to reset gets used instead of wasted.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "1.2.2",
+  "softwareVersion": "1.3.0",
   "url": "https://akhilasuraj.github.io/claude-use-it-or-lose-it/",
   "downloadUrl": "https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest",
   "codeRepository": "https://github.com/akhilasuraj/claude-use-it-or-lose-it",
@@ -71,6 +71,11 @@
       "@type": "Question",
       "name": "Can I try it without changing how requests are routed?",
       "acceptedAnswer": { "@type": "Answer", "text": "Yes. Set \"Watch only, do not change routing\" to true. The status page then shows which account it would pick, and CLIProxyAPI keeps routing as before." }
+    },
+    {
+      "@type": "Question",
+      "name": "What is the API value on the status page?",
+      "acceptedAnswer": { "@type": "Answer", "text": "What the requests sent through the proxy would have cost with a Claude API key, at Claude API list prices, over the last 7 or 30 days. The plugin adds up each request's input, output and cache tokens per account and model. You still pay only your subscription; the figure shows what your plan is worth to you." }
     },
     {
       "@type": "Question",
@@ -402,7 +407,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
             <a class="btn ghost" href="https://github.com/akhilasuraj/claude-use-it-or-lose-it">View on GitHub</a>
           </div>
           <ul class="chips" aria-label="Release details">
-            <li class="chip">Version 1.2.2</li>
+            <li class="chip">Version 1.3.0</li>
             <li class="chip">In the official plugin store</li>
             <li class="chip">MIT license</li>
             <li class="chip">Windows, macOS, Linux</li>
@@ -471,6 +476,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <article class="card glass"><span class="bubble" style="--fill:15%" aria-hidden="true"></span><h3>Cooldowns cleared</h3><p>When a full limit is reset early, the proxy's cooldown for that account is cleared.</p></article>
         <article class="card glass"><span class="bubble" style="--fill:48%" aria-hidden="true"></span><h3>Status page</h3><p>Inside the CLIProxyAPI management panel: pick order, burn pace, a warning when quota is about to go unused, and a link to log in again when a login expires.</p></article>
         <article class="card glass"><span class="bubble tone-warm" style="--fill:70%" aria-hidden="true"></span><h3>15 days of history</h3><p>Weekly usage charts for each account, plus a warning when an account's login has expired.</p></article>
+        <article class="card glass"><span class="bubble tone-hot" style="--fill:80%" aria-hidden="true"></span><h3>API value</h3><p>What your subscription usage would have cost at Claude API prices, over the last 7 or 30 days, per account and per model.</p></article>
         <article class="card glass"><span class="bubble" style="--fill:25%" aria-hidden="true"></span><h3>Watch-only mode</h3><p>See which account it would pick without changing how requests are routed.</p></article>
         <article class="card glass"><span class="bubble" style="--fill:60%" aria-hidden="true"></span><h3>Safe fallback</h3><p>With no usage data, CLIProxyAPI routes requests the way it normally does.</p></article>
       </div>
@@ -535,7 +541,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <ul>
           <li>The only outside service it talks to is Anthropic's usage endpoint at <code>api.anthropic.com</code>.</li>
           <li>It uses the OAuth token CLIProxyAPI already has for each account. You do not enter any new credentials.</li>
-          <li>No telemetry. Usage history stays on your machine.</li>
+          <li>No telemetry. Usage history and API value tallies stay on your machine. Only token counts are kept, never what you send.</li>
           <li>The status page shows account data only with your management key. Anyone else who can reach the proxy sees an empty page.</li>
           <li>The source code is public on <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it">GitHub</a>.</li>
         </ul>
@@ -562,6 +568,10 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <details class="glass">
           <summary>Can I try it without changing how requests are routed?</summary>
           <p>Yes. Set "Watch only, do not change routing" to true. The status page then shows which account it would pick, and CLIProxyAPI keeps routing as before.</p>
+        </details>
+        <details class="glass">
+          <summary>What is the API value on the status page?</summary>
+          <p>What the requests sent through the proxy would have cost with a Claude API key, at Claude API list prices, over the last 7 or 30 days. The plugin adds up each request's input, output and cache tokens per account and model. You still pay only your subscription; the figure shows what your plan is worth to you.</p>
         </details>
         <details class="glass">
           <summary>Do my account priorities still matter?</summary>

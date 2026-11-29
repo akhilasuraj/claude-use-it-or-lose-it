@@ -268,7 +268,7 @@ var pageStyles = strings.Replace(pageCSS, "/*DARK*/",
 	"@media (prefers-color-scheme:dark){:root:not([data-theme]){"+darkTokens+"}}\n"+
 		":root[data-theme=\"dark\"]{color-scheme:dark;"+darkTokens+"}\n"+
 		":root[data-theme=\"light\"]{color-scheme:light}\n"+
-		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS
+		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS
 
 // themeJS runs in <head> before first paint so the page never flashes the wrong theme.
 // The page is served from the panel's origin, so it can read the panel's <html data-theme>
@@ -347,7 +347,7 @@ async function pull(query){
     if(!r.ok)throw new Error('HTTP '+r.status);
     const doc=new DOMParser().parseFromString(await r.text(),'text/html');
     const next=doc.getElementById('app');const focusId=document.activeElement&&document.activeElement.id;
-    if(next){document.getElementById('app').replaceWith(next);if(window.bindCharts)window.bindCharts();}
+    if(next){document.getElementById('app').replaceWith(next);applyPeriod();if(window.bindCharts)window.bindCharts();}
     root.dataset.reload=doc.documentElement.dataset.reload||'60';
     const n=next&&next.querySelector('.notice');if(n&&live)live.textContent=n.textContent;
     if(focusId){const el=document.getElementById(focusId);if(el)el.focus();}
@@ -368,6 +368,11 @@ try{if(localStorage.getItem('rs-motion')==='paused')root.dataset.motion='paused'
 if(sw){sw.checked=root.dataset.motion!=='paused';
   sw.addEventListener('change',()=>{if(sw.checked)delete root.dataset.motion;else root.dataset.motion='paused';
     try{localStorage.setItem('rs-motion',sw.checked?'on':'paused');}catch{}});}
+// The API value period the viewer picked, kept across updates and visits.
+const PERIOD='uiol-cost-period';
+function applyPeriod(){try{const v=localStorage.getItem(PERIOD);
+  const r=v&&document.querySelector('input[name="cost-period"][value="'+CSS.escape(v)+'"]');if(r)r.checked=true;}catch{}}
+document.addEventListener('change',e=>{if(e.target.name==='cost-period'){try{localStorage.setItem(PERIOD,e.target.value);}catch{}}});
 document.addEventListener('submit',e=>{
   if(e.target.id!=='keyform')return;e.preventDefault();
   const v=e.target.querySelector('#key').value.trim();if(!v)return;
@@ -663,6 +668,8 @@ func renderPage(notice string, now time.Time) []byte {
 	}
 	b.WriteString(`</tbody></table></div>`)
 
+	renderCosts(&b, now)
+
 	// Weekly usage charts, in pick order.
 	var charts strings.Builder
 	for _, rc := range ranked {
@@ -710,7 +717,8 @@ func pageEnd(b *bytes.Buffer) {
 	b.WriteString(`<div id="about" class="about" popover><h2>How it works</h2>`)
 	b.WriteString(`<p><b>How it picks.</b> The proxy offers only accounts it considers usable; rate-limited, cooling-down and disabled accounts are already left out. Of those, the one whose weekly limit resets soonest wins. Accounts at a full limit go last, and accounts with an expired login after them.</p>`)
 	b.WriteString(`<p><b>When it calls Anthropic.</b> Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.</p>`)
-	b.WriteString(`<p><b>Cooldowns.</b> When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while and this page shows it as cooling down. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.</p>`)
+	b.WriteString(`<p><b>Cooldowns.</b> When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Paused, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.</p>`)
+	b.WriteString(`<p><b>API value.</b> Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced at the 5-minute rate, because requests do not say which cache duration they used, and fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.</p>`)
 	b.WriteString(`<p><b>History.</b> Readings are kept for ` + fmt.Sprintf("%.0f", historyRetention.Hours()/24) + ` days. Picks and sent counts start at zero when the proxy starts.</p>`)
 	b.WriteString(`<p><b>Settings.</b> Plugins page → ` + pluginName + `.</p>`)
 	// switch is native in Safari; role="switch" plus our own styling covers other browsers.

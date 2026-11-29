@@ -50,6 +50,7 @@ func handleUsage(raw []byte) {
 		return
 	}
 	stats.recordServed(rec.AuthID)
+	recordCost(rec, at)
 	windows := windowsFromHeaders(rec.ResponseHeaders, at)
 	if len(windows) == 0 {
 		return

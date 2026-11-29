@@ -20,7 +20,7 @@ import (
 const (
 	pluginName    = "claude-use-it-or-lose-it"
 	pluginTitle   = "Use It or Lose It"
-	pluginVersion = "1.2.2"
+	pluginVersion = "1.3.0"
 	resourcePath  = "/status"
 	// dataPath is the management route that serves the page with account data. Unlike the
 	// resource address, which anyone who can reach the proxy may open, it needs the
@@ -166,6 +166,9 @@ func configure(raw []byte) error {
 	currentConfig.Store(cfg)
 	if previous.HistoryDir != cfg.HistoryDir || !history.loaded() {
 		history.load(cfg.historyPath())
+	}
+	if previous.HistoryDir != cfg.HistoryDir || !costs.isLoaded() {
+		costs.load(cfg.costPath())
 	}
 	// On first registration the refresher has not started yet; it runs its first check by
 	// itself once the host has loaded the credentials.
@@ -337,9 +340,11 @@ func (d decision) chosenID() string {
 // decide makes the routing decision for these candidates from cached data only; it never
 // performs network calls. checkedAll says whether a refresh has checked every account yet:
 // until then the readings cover only some accounts, and ordering by them would favour
-// whichever were checked first. An account the proxy is holding back (Unavailable) keeps its
-// place in the order but is never chosen. The proxy does not offer such accounts to pick, so
-// this matters for the page, which ranks every enabled account.
+// whichever were checked first. An account the proxy is holding back (Unavailable) is ranked
+// after every account that can take requests and is never chosen. The proxy does not offer
+// such accounts to pick, so this matters for the page, which ranks every enabled account: it
+// lists them in the order requests actually go, and a paused account moves back up by itself
+// when the proxy offers it again.
 func decide(cands []pluginapi.SchedulerAuthCandidate, accounts map[string]accountState, cfg pluginConfig, checkedAll bool, now time.Time) decision {
 	d := decision{chosen: -1, next: -1}
 	if len(cands) == 0 {
@@ -390,6 +395,7 @@ type rankedCandidate struct {
 	resetsAt  time.Time
 	exhausted bool
 	expired   bool // its login has expired, so it cannot serve requests
+	paused    bool // the proxy is holding it back after a rate limit, so it is not offered
 }
 
 func rankCandidates(cands []pluginapi.SchedulerAuthCandidate, accounts map[string]accountState, cfg pluginConfig, now time.Time) []rankedCandidate {
@@ -398,6 +404,7 @@ func rankCandidates(cands []pluginapi.SchedulerAuthCandidate, accounts map[strin
 		rc := rankedCandidate{id: c.ID, priority: c.Priority}
 		acc, ok := accounts[c.ID]
 		rc.expired = ok && acc.LoginExpired
+		rc.paused = ok && acc.Unavailable
 		// Readings stay usable after a failed check; only an expired login makes them meaningless.
 		if ok && !acc.LoginExpired {
 			if w, ok := acc.Windows[allModelsWindow]; ok && w.ResetsAt.After(now) {
@@ -414,6 +421,9 @@ func rankCandidates(cands []pluginapi.SchedulerAuthCandidate, accounts map[strin
 		a, b := out[i], out[j]
 		if a.expired != b.expired {
 			return !a.expired
+		}
+		if a.paused != b.paused {
+			return !a.paused
 		}
 		if a.exhausted != b.exhausted {
 			return !a.exhausted

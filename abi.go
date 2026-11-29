@@ -127,6 +127,7 @@ func cliproxyPluginFree(ptr unsafe.Pointer, _ C.size_t) {
 func cliproxyPluginShutdown() {
 	stopRefresher()
 	history.save()
+	costs.save()
 }
 
 // callHost invokes a host callback (host.auth.list, host.log, ...) and returns its result payload.

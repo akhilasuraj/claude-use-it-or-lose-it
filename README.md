@@ -1,6 +1,6 @@
 # Use It or Lose It
 
-A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) scheduler plugin for Claude accounts. It sends each request to the account whose weekly limit resets soonest, so quota that is about to expire is used before it's gone.
+A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) scheduler plugin for Claude accounts. It sends each request to the account whose weekly limit resets soonest, so quota that is about to expire is used before it's gone. Its status page also shows what your subscription usage would have cost at Claude API prices, over the last 7 or 30 days.
 
 ## Why
 
@@ -93,7 +93,7 @@ Every setting is optional. You can also change them on the Plugins page of the m
 | `Check usage every (minutes)` | integer, at least 5 | `30` | How often usage is checked with Anthropic. Lower values aren't needed in normal use, because live updates fill the gaps. |
 | `Move full accounts to the bottom` | on or off | `true` | Accounts at 100% of their 5-hour or weekly limit are tried last. |
 | `Watch only, do not change routing` | on or off | `false` | The plugin works out its pick and shows it on the status page, but requests keep using the normal routing. |
-| `Folder for usage history` | path | empty | Where `history.json` is kept. If empty, a `claude-use-it-or-lose-it` folder in your user config folder is used (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux). In Docker, point it at a mounted volume. |
+| `Folder for usage history` | path | empty | Where `history.json` and `api-cost.json` are kept. If empty, a `claude-use-it-or-lose-it` folder in your user config folder is used (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux). In Docker, point it at a mounted volume. |
 
 The weekly limit used is the one that applies across all models. Claude plans no longer have separate Opus or Sonnet weekly limits. The Fable limit on Max and Ultra plans is a share of the all-models weekly limit, not extra quota, and the plugin doesn't track it separately. Versions before 1.1.0 had a `Weekly limit to order by` setting. If your `config.yaml` still has it, it's ignored.
 
@@ -107,15 +107,27 @@ The account data is served only to requests that carry the management key. If th
 
 The page shows:
 
-- the account in use now, or the account it would pick in watch-only mode. Until a refresh has checked every account once after CLIProxyAPI starts, it shows *Checking accounts* and requests use the normal routing. An account CLIProxyAPI is cooling down is never shown as in use, because the proxy doesn't offer it. The page learns about a cooldown from the refused request itself, and about its end from the next pick, so it doesn't wait for the next usage check;
+- the account in use now, or the account it would pick in watch-only mode. Until a refresh has checked every account once after CLIProxyAPI starts, it shows *Checking accounts* and requests use the normal routing. An account CLIProxyAPI is cooling down is never shown as in use, because the proxy doesn't offer it. It's listed as *Paused* after the accounts that can take requests, and moves back to its place when the cooldown ends. The page learns about a cooldown from the refused request itself, and about its end from the next pick, so it doesn't wait for the next usage check;
 - a warning when an account's weekly limit resets within a day and at least 10% of it would go unused at the current pace (or, before the pace is known, 10% is still left);
 - the pick order, with each account's weekly reset, weekly and 5-hour usage, and its state: *In use*, *Next*, *Standby*, *Paused*, *Limit reached*, *No data yet*, *Renewing login*, *Check failed* or *Login expired*. Dates are shown in your browser's time zone;
 - for each account, how many requests the plugin picked it for and how many were actually sent with it (both counts start at zero when CLIProxyAPI starts);
 - a chart of this week's usage for each account, with the current pace drawn on to the reset. It shows when the account would run out at that pace, or how much of its weekly limit would go unused. The pace needs readings from the last day that span at least 2 hours;
+- **API value**: what the requests sent through this proxy would have cost at Claude API list prices, over the last 7 or 30 days (switch between them; the page remembers your choice). It shows the total, split into input, output, cache writes and cache reads, a total per model, and a card per account. See [How API value is worked out](#how-api-value-is-worked-out);
 - a **Refresh now** button, which checks usage at most once a minute.
 
 ![Status page, light theme](docs/assets/screenshot-light.png)
 ![Status page, dark theme](docs/assets/screenshot-dark.png)
+
+### How API value is worked out
+
+Each finished request reports its model and token counts: input, output (thinking included), cache reads and cache writes. The plugin adds them up per account, model and hour, and the page prices them with the [Claude API list prices](https://platform.claude.com/docs/en/about-claude/pricing) built into the plugin. It works out what an API key would have been billed for the same requests, the same way tools like ccusage do from Claude Code's logs.
+
+- Only requests sent through this proxy are counted, and only from when version 1.3.0 was installed. Until a period is fully covered, the page says when counting started.
+- Cache writes are priced at the 5-minute rate. Usage records don't say whether a request asked for the 1-hour cache, which costs more, so the figure can be slightly low.
+- Fast mode, the US-only inference surcharge and batch discounts aren't detected; standard prices are used.
+- Claude Haiku 5.5 requests with prompts over 100,000 tokens are priced at its higher long-prompt rates.
+- A model the plugin has no price for is listed with its token count and left out of the total. A later version adds its price, and the tokens already counted are then priced too.
+- Failed requests aren't counted. Tallies older than 31 days are removed.
 
 ## Expired logins
 
@@ -135,7 +147,7 @@ An account with an expired login can't serve requests, so it's ordered last. To 
 - **Don't run it alongside another scheduler plugin.** CLIProxyAPI asks scheduler plugins in turn, highest `priority` in `plugins.configs` first, and the first one that makes a choice wins. Pick one.
 - **Claude API keys.** If you also have Claude API-key entries, the plugin has no usage data for them. It ranks them after the logged-in accounts, so they're only used through the normal routing, when no logged-in account with data is available.
 - **The usage endpoint isn't a public API.** Anthropic doesn't document it, and if Anthropic changes it, the timed checks fail. Live updates from response headers keep working, and when there's no data, routing falls back to normal.
-- **Counts are in memory.** Pick and sent counts reset when CLIProxyAPI restarts. The usage history in `history.json` is kept.
+- **Counts are in memory.** Pick and sent counts reset when CLIProxyAPI restarts. The usage history in `history.json` and the API value tallies in `api-cost.json` are kept.
 
 ## Permissions and privacy
 
@@ -145,13 +157,13 @@ The plugin uses these CLIProxyAPI host calls:
 |---|---|
 | `host.auth.list` | Finds the Claude accounts and reads their priority, status and e-mail address. |
 | `host.auth.get` | Reads a Claude credential. Only the access token and its expiry time are used, and only to call Anthropic's usage endpoint. |
-| Usage records | Reads the provider, account and response headers of each finished request, to pick up the rate-limit headers. |
+| Usage records | Reads the provider, account, model, token counts and response headers of each finished request, to pick up the rate-limit headers and add up the API value. |
 | `host.routing.reset_cooldown` | Clears the cooldown on an account whose full limit was reset early. |
 | `host.log` | Writes its own lines to the CLIProxyAPI log. |
 
 **Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else.
 
-**Disk:** it writes one file, `history.json`. For each account it stores the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed.
+**Disk:** it writes two files. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed.
 
 ## Compatibility
 
@@ -187,6 +199,9 @@ Yes. Turn on `Watch only, do not change routing` and compare its picks on the st
 
 **I use Claude together with other providers. What happens?**
 Requests that can only go to Claude accounts are routed by the plugin. A request whose accounts include another provider is left to the normal routing.
+
+**Is the API value what I actually pay?**
+No. You pay your subscription. The API value is what the same requests would have cost with an API key, so you can see how much your plan is worth to you. It counts only requests sent through this proxy.
 
 **Why does the same account get every request?**
 Because it resets soonest. The plugin keeps using it until it's full or resets, then moves on. Staying on one account also keeps Claude's prompt cache useful within a conversation.

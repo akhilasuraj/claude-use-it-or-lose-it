@@ -4,6 +4,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 // TestWritePreview renders the status page with sample data when UIOL_PREVIEW is set to an
@@ -61,6 +63,18 @@ func TestWritePreview(t *testing.T) {
 			history.add(a, t)
 		}
 	}
+	// Synthetic API usage: Opus for two accounts, some Sonnet and Haiku, over the last 12 days.
+	for h := 0; h < 12*24; h += 3 {
+		at := now.Add(-time.Duration(h) * time.Hour)
+		handleUsage(usageRecord("a", "claude-opus-4-8", at, pluginapi.UsageDetail{InputTokens: 9000, OutputTokens: 30000, CacheReadTokens: 2_400_000, CacheCreationTokens: 120000}))
+		if h%2 == 0 {
+			handleUsage(usageRecord("b", "claude-sonnet-4-6", at, pluginapi.UsageDetail{InputTokens: 4000, OutputTokens: 12000, CacheReadTokens: 900_000, CacheCreationTokens: 40000}))
+			handleUsage(usageRecord("b", "claude-haiku-4-5-20251001", at, pluginapi.UsageDetail{InputTokens: 20000, OutputTokens: 1500}))
+		}
+	}
+	costs.mu.Lock()
+	costs.since = now.Add(-12 * 24 * time.Hour)
+	costs.mu.Unlock()
 	if os.Getenv("UIOL_SHADOW") != "" {
 		currentConfig.Store(pluginConfig{Shadow: true})
 	}
