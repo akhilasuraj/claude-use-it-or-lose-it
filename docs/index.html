@@ -84,6 +84,11 @@
     },
     {
       "@type": "Question",
+      "name": "Why does the plugin store warn that it is third-party?",
+      "acceptedAnswer": { "@type": "Answer", "text": "The panel shows that warning for every plugin not published by the CLIProxyAPI team, including those listed in the official store. Use It or Lose It is an independent open-source plugin. Its code and releases are on GitHub." }
+    },
+    {
+      "@type": "Question",
       "name": "Which platforms does it run on?",
       "acceptedAnswer": { "@type": "Answer", "text": "Windows, macOS and Linux, on amd64 and arm64." }
     },
@@ -393,11 +398,12 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
           <h1 id="title">Use your Claude quota before it resets, with one CLIProxyAPI plugin</h1>
           <p class="lead">If you have several Claude Pro or Max subscriptions logged into CLIProxyAPI, Use It or Lose It sends each request to the account whose weekly limit resets soonest, so quota that is about to reset gets used instead of wasted.</p>
           <div class="actions">
-            <a class="btn" href="https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest">Download</a>
+            <a class="btn" href="#install">How to install</a>
             <a class="btn ghost" href="https://github.com/akhilasuraj/claude-use-it-or-lose-it">View on GitHub</a>
           </div>
           <ul class="chips" aria-label="Release details">
             <li class="chip">Version 1.2.2</li>
+            <li class="chip">In the official plugin store</li>
             <li class="chip">MIT license</li>
             <li class="chip">Windows, macOS, Linux</li>
             <li class="chip">amd64 and arm64</li>
@@ -474,19 +480,19 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
   <section id="install" aria-labelledby="install-title">
     <div class="wrap">
       <h2 id="install-title">Install in 3 steps</h2>
-      <p class="lead">You need CLIProxyAPI v8.0.29 or newer and at least one Claude account logged in. The plugin store installs the right build for your system and tells you when an update is out.</p>
+      <p class="lead">Use It or Lose It is in the official CLIProxyAPI plugin store. You need CLIProxyAPI v8.0.29 or newer and at least one Claude account logged in.</p>
       <ol class="steps">
         <li class="glass">
           <div>
-            <h3>Enable plugins</h3>
-            <p>Use It or Lose It is in the official CLIProxyAPI plugin store. Make sure plugins are enabled in <code>config.yaml</code>.</p>
+            <h3>Turn on plugins</h3>
+            <p>Plugins are off by default. In the management panel, open <strong>Config Panel</strong> and turn on <strong>Enable Plugin System</strong>, or set it in <code>config.yaml</code>:</p>
             <div class="code">
               <span class="label">config.yaml</span>
               <span class="copy">
-                <button type="button" class="copy-button" command="--copy" commandfor="registry-snippet" aria-label="Copy config snippet">Copy</button>
+                <button type="button" class="copy-button" command="--copy" commandfor="enable-snippet" aria-label="Copy config snippet">Copy</button>
                 <span class="tip" role="status"></span>
               </span>
-<pre tabindex="0" aria-label="config.yaml plugins example"><code id="registry-snippet">plugins:
+<pre tabindex="0" aria-label="config.yaml example that turns on plugins"><code id="enable-snippet">plugins:
   enabled: true</code></pre>
             </div>
           </div>
@@ -494,31 +500,28 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <li class="glass">
           <div>
             <h3>Install from the plugin store</h3>
-            <p>Open the plugin store in the management panel, find <strong>Use It or Lose It</strong> and click <strong>Install</strong>. Later, <strong>Update</strong> installs new releases without a restart.</p>
+            <p>Open <strong>Plugins</strong>, then <strong>Store</strong>, find <strong>Use It or Lose It</strong> and click <strong>Install</strong>. The panel shows its standard warning for plugins not published by the CLIProxyAPI team, and asks you to type <code>akhilasuraj/claude-use-it-or-lose-it</code> to confirm. The store then downloads the build for your system, checks it against the release checksums and turns the plugin on. No restart is needed.</p>
           </div>
         </li>
         <li class="glass">
           <div>
-            <h3>Adjust settings if you like</h3>
-            <p>Every setting is optional and can also be changed on the Plugins page. The status page appears in the management panel. Prefer a manual install? Download the zip from the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest">latest release</a> and follow the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it#by-hand">README</a>.</p>
+            <h3>Open the status page</h3>
+            <p>Choose <strong>Use It or Lose It</strong> under <strong>Plugins</strong> in the panel's menu. The defaults work as they are. To change a setting, open <strong>Plugins</strong> and configure the plugin there, or edit <code>config.yaml</code>. When a new version is out, the store shows <strong>Update</strong>, which also needs no restart.</p>
             <div class="code">
               <span class="label">config.yaml</span>
               <span class="copy">
-                <button type="button" class="copy-button" command="--copy" commandfor="config-snippet" aria-label="Copy config.yaml snippet">Copy</button>
+                <button type="button" class="copy-button" command="--copy" commandfor="config-snippet" aria-label="Copy settings snippet">Copy</button>
                 <span class="tip" role="status"></span>
               </span>
-<pre tabindex="0" aria-label="config.yaml example"><code id="config-snippet">plugins:
-  enabled: true
-  dir: "plugins"
+<pre tabindex="0" aria-label="config.yaml example with every setting at its default"><code id="config-snippet">plugins:
   configs:
     claude-use-it-or-lose-it:
-      enabled: true
-      priority: 1
       "Check usage every (minutes)": 30
       "Move full accounts to the bottom": true
       "Watch only, do not change routing": false
       "Folder for usage history": ""</code></pre>
             </div>
+            <p>Prefer to install by hand? Download the zip from the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest">latest release</a> and follow the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it#by-hand">README</a>.</p>
           </div>
         </li>
       </ol>
@@ -533,6 +536,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
           <li>The only outside service it talks to is Anthropic's usage endpoint at <code>api.anthropic.com</code>.</li>
           <li>It uses the OAuth token CLIProxyAPI already has for each account. You do not enter any new credentials.</li>
           <li>No telemetry. Usage history stays on your machine.</li>
+          <li>The status page shows account data only with your management key. Anyone else who can reach the proxy sees an empty page.</li>
           <li>The source code is public on <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it">GitHub</a>.</li>
         </ul>
       </div>
@@ -570,6 +574,10 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <details class="glass">
           <summary>Which platforms does it run on?</summary>
           <p>Windows, macOS and Linux, on amd64 and arm64.</p>
+        </details>
+        <details class="glass">
+          <summary>Why does the plugin store warn that it is third-party?</summary>
+          <p>The panel shows that warning for every plugin not published by the CLIProxyAPI team, including those listed in the official store. Use It or Lose It is an independent open-source plugin. Its code and releases are on GitHub.</p>
         </details>
         <details class="glass">
           <summary>Is it free?</summary>

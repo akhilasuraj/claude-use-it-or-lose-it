@@ -24,7 +24,7 @@ How it works:
 
 ## Download
 
-- Official CLIProxyAPI plugin store: install and update it from the plugin store in the management panel (plugins must be enabled in config.yaml). No extra store source is needed.
+- Official CLIProxyAPI plugin store: turn on plugins (Config Panel > Enable Plugin System, or `plugins.enabled: true`), then install and update it from Plugins > Store in the management panel. No restart is needed.
 - [Latest release](https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest): zip files per platform for a manual install; put the library in the CLIProxyAPI plugins folder and enable it under `plugins.configs.claude-use-it-or-lose-it` in config.yaml
 
 ## Source
