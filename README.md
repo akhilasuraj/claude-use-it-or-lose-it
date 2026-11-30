@@ -46,18 +46,13 @@ You need CLIProxyAPI v8.0.29 or newer, with at least one Claude account logged i
 
 Use It or Lose It is in the official CLIProxyAPI plugin store.
 
-1. **Turn on plugins.** They're off by default. In the management panel, open **Config Panel** and turn on **Enable Plugin System**, or set it in `config.yaml`:
+Everything is done in the CLIProxyAPI management panel.
 
-   ```yaml
-   plugins:
-     enabled: true
-   ```
+1. **Turn on plugins.** They're off by default. Open **Config Panel**, turn on **Enable Plugin System** and click **Save changes**.
+2. **Install it.** Open **Plugins** and switch to the **Store** tab. Find **Use It or Lose It** and click **Install**. The panel shows the warning it shows for every plugin not published by the CLIProxyAPI team: tick **I want to install this plugin** and **I have read and understand these risks**, type `akhilasuraj/claude-use-it-or-lose-it` and click **Install this plugin**. The store downloads the build for your system, checks it against the release's `checksums.txt` and turns the plugin on. No restart is needed.
+3. **Open the status page.** Choose **Use It or Lose It** under **Plugins** in the panel's menu. The defaults work as they are. To change a setting, open **Plugins**, find the plugin on the **Installed** tab and click **Edit config** (or see [Settings](#settings) for `config.yaml`).
 
-2. **Install it.** Open **Plugins**, then **Store**, find **Use It or Lose It** and click **Install**. The panel shows its standard warning for plugins not published by the CLIProxyAPI team, and asks you to type `akhilasuraj/claude-use-it-or-lose-it` to confirm. The store downloads the build for your system, checks it against the release's `checksums.txt` and turns the plugin on. No restart is needed.
-
-3. **Open the status page.** Choose **Use It or Lose It** under **Plugins** in the panel's menu. The defaults work as they are; see [Settings](#settings) to change them.
-
-When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, click the **ⓘ** button and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows.
+When a new version is released, the **Store** tab shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, click the **ⓘ** button and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows.
 
 After an update, CLIProxyAPI keeps the previous version loaded in the background until it restarts. From version 1.3.3 on, an older copy notices the newer one and stops its usage checks, so only the newest version checks usage, writes files or clears cooldowns. Versions before 1.3.3 don't do this, so restart CLIProxyAPI once after updating from one of them. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to it without a restart. You can delete older versions from the plugins folder afterwards.
 

@@ -344,6 +344,16 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
 
 /* FAQ */
 .faq { display: grid; gap: .75rem; margin-top: 2rem; max-width: 50rem; }
+.alt { margin-top: 1rem; border-radius: 24px; }
+.alt summary { list-style: none; cursor: pointer; padding: 1rem 1.25rem; border-radius: 24px; font-weight: 700; }
+.alt summary::-webkit-details-marker { display: none; }
+.alt summary::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-inline-start: .6em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -.2em; }
+.alt[open] summary::after { rotate: 225deg; translate: 0 .1em; }
+.alt summary:hover { background: var(--glass-strong); }
+.alt > div { padding: 0 1.25rem 1.25rem; }
+.alt p { color: var(--muted); }
+.alt .code { margin-inline-start: 0; }
+.alt .code + p { margin-top: .9rem; margin-bottom: 0; }
 .faq details { border-radius: 24px; }
 .faq summary {
   list-style: none; display: flex; align-items: center; gap: .75ch;
@@ -489,46 +499,44 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <li class="glass">
           <div>
             <h3>Turn on plugins</h3>
-            <p>Plugins are off by default. In the management panel, open <strong>Config Panel</strong> and turn on <strong>Enable Plugin System</strong>, or set it in <code>config.yaml</code>:</p>
-            <div class="code">
-              <span class="label">config.yaml</span>
-              <span class="copy">
-                <button type="button" class="copy-button" command="--copy" commandfor="enable-snippet" aria-label="Copy config snippet">Copy</button>
-                <span class="tip" role="status"></span>
-              </span>
-<pre tabindex="0" aria-label="config.yaml example that turns on plugins"><code id="enable-snippet">plugins:
-  enabled: true</code></pre>
-            </div>
+            <p>Plugins are off by default. In the CLIProxyAPI management panel, open <strong>Config Panel</strong>, turn on <strong>Enable Plugin System</strong> and click <strong>Save changes</strong>.</p>
           </div>
         </li>
         <li class="glass">
           <div>
             <h3>Install from the plugin store</h3>
-            <p>Open <strong>Plugins</strong>, then <strong>Store</strong>, find <strong>Use It or Lose It</strong> and click <strong>Install</strong>. The panel shows its standard warning for plugins not published by the CLIProxyAPI team, and asks you to type <code>akhilasuraj/claude-use-it-or-lose-it</code> to confirm. The store then downloads the build for your system, checks it against the release checksums and turns the plugin on. No restart is needed.</p>
+            <p>Open <strong>Plugins</strong> and switch to the <strong>Store</strong> tab. Find <strong>Use It or Lose It</strong> and click <strong>Install</strong>. The panel shows the warning it shows for every plugin not published by the CLIProxyAPI team: tick <strong>I want to install this plugin</strong> and <strong>I have read and understand these risks</strong>, type <code>akhilasuraj/claude-use-it-or-lose-it</code> and click <strong>Install this plugin</strong>. The store downloads the build for your system, checks it against the release checksums and turns the plugin on. No restart is needed.</p>
           </div>
         </li>
         <li class="glass">
           <div>
             <h3>Open the status page</h3>
-            <p>Choose <strong>Use It or Lose It</strong> under <strong>Plugins</strong> in the panel's menu. The defaults work as they are. To change a setting, open <strong>Plugins</strong> and configure the plugin there, or edit <code>config.yaml</code>. When a new version is out, the store shows <strong>Update</strong>, which also needs no restart.</p>
-            <div class="code">
-              <span class="label">config.yaml</span>
-              <span class="copy">
-                <button type="button" class="copy-button" command="--copy" commandfor="config-snippet" aria-label="Copy settings snippet">Copy</button>
-                <span class="tip" role="status"></span>
-              </span>
-<pre tabindex="0" aria-label="config.yaml example with every setting at its default"><code id="config-snippet">plugins:
+            <p>Choose <strong>Use It or Lose It</strong> under <strong>Plugins</strong> in the panel's menu. The defaults work as they are. To change a setting, open <strong>Plugins</strong>, find the plugin on the <strong>Installed</strong> tab and click <strong>Edit config</strong>. When a new version is out, the <strong>Store</strong> tab shows <strong>Update</strong>, which also needs no restart.</p>
+          </div>
+        </li>
+      </ol>
+      <details class="glass alt">
+        <summary>Prefer editing config.yaml?</summary>
+        <div>
+          <p>The same settings can go in CLIProxyAPI's <code>config.yaml</code>. This turns on plugins and sets every setting of this plugin to its default:</p>
+          <div class="code">
+            <span class="label">config.yaml</span>
+            <span class="copy">
+              <button type="button" class="copy-button" command="--copy" commandfor="config-snippet" aria-label="Copy config snippet">Copy</button>
+              <span class="tip" role="status"></span>
+            </span>
+<pre tabindex="0" aria-label="config.yaml example that turns on plugins and sets every setting to its default"><code id="config-snippet">plugins:
+  enabled: true
   configs:
     claude-use-it-or-lose-it:
       "Check usage every (minutes)": 30
       "Move full accounts to the bottom": true
       "Watch only, do not change routing": false
       "Folder for usage history": ""</code></pre>
-            </div>
-            <p>Prefer to install by hand? Download the zip from the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest">latest release</a> and follow the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it#by-hand">README</a>.</p>
           </div>
-        </li>
-      </ol>
+          <p>To install by hand instead of from the store, download the zip from the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest">latest release</a> and follow the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it#by-hand">README</a>.</p>
+        </div>
+      </details>
     </div>
   </section>
 
