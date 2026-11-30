@@ -15,9 +15,9 @@ import (
 var costCSS = func() string {
 	var b strings.Builder
 	b.WriteString(`
-.costs{margin-top:22px}
+.costs{margin-top:30px}
 .cost-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 6px 4px}
-.cost-head h2{font-size:15px;margin:0}
+.cost-head h2{font-size:20px;line-height:1.3;letter-spacing:-.01em;margin:0}
 .costs>p{margin:0 6px 12px;color:var(--muted);font-size:13px}
 .seg{display:inline-flex;gap:2px;margin:0;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--glass)}
 .seg label{position:relative;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;color:var(--muted)}

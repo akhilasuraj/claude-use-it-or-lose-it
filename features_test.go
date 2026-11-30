@@ -877,13 +877,18 @@ func TestPageWarnsAboutUnusedQuotaAndLinksToLogin(t *testing.T) {
 	}
 	state.mu.Unlock()
 	page := string(renderPage("", now))
-	i := strings.Index(page, `class="notice unused"`)
-	if i < 0 || strings.Count(page, `class="notice unused"`) != 1 {
+	// The account that resets soon is the one in use, so its warning sits in the hero, once.
+	if strings.Contains(page, `class="notice unused"`) {
+		t.Fatal("the account in use carries its unused-quota warning in the hero, not as a notice")
+	}
+	i := strings.Index(page, `class="hero-warn"`)
+	if i < 0 || strings.Count(page, `class="hero-warn"`) != 1 {
 		t.Fatal("want one unused-quota warning, for the account that resets soon")
 	}
+	hero := page[strings.Index(page, `class="hero"`):i]
 	warning := page[i : i+strings.Index(page[i:], "</p>")]
-	if !strings.Contains(warning, "soon@example.com") || !strings.Contains(warning, "45% of its weekly limit is still unused") || !strings.Contains(warning, "Requests go to it first.") {
-		t.Fatalf("warning = %s", warning)
+	if !strings.Contains(hero, "soon@example.com") || !strings.Contains(warning, "45% of its weekly limit is still unused") || !strings.Contains(warning, "Requests go to it first.") {
+		t.Fatalf("hero = %s, warning = %s", hero, warning)
 	}
 	if !strings.Contains(page, `href="/management.html#/oauth" data-panel="#/oauth" target="_top">Log in again</a>`) {
 		t.Fatal("the expired-login notice needs a link to the login page")

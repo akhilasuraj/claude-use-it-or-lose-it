@@ -216,6 +216,35 @@ func (s *costStore) add(account string, key costKey, t tokenTally, now time.Time
 	s.dirty = true
 }
 
+// rename moves an account's tallies to another key, adding them to any already there. A
+// request served before the first listing after a start is counted under its credential ID
+// (accountKey); once the account is listed, its tallies join the ones under its label.
+func (s *costStore) rename(from, to string) {
+	if from == to {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	src := s.accounts[from]
+	if src == nil {
+		return
+	}
+	dst := s.accounts[to]
+	if dst == nil {
+		dst = map[costKey]*tokenTally{}
+		s.accounts[to] = dst
+	}
+	for k, t := range src {
+		if cur, ok := dst[k]; ok {
+			cur.add(*t)
+		} else {
+			dst[k] = t
+		}
+	}
+	delete(s.accounts, from)
+	s.dirty = true
+}
+
 func (s *costStore) prune(now time.Time) {
 	cutoff := now.Add(-costRetention).Unix()
 	for account, lines := range s.accounts {

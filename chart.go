@@ -19,8 +19,8 @@ const (
 	chartL, chartR = 34.0, 64.0 // room for y ticks / the end label
 	chartT, chartB = 14.0, 24.0 // room for "now" / day labels
 	chartCSS       = `
-.weeks{margin-top:22px}
-.weeks h2{font-size:15px;margin:0 6px 4px}
+.weeks{margin-top:30px}
+.weeks h2{font-size:20px;line-height:1.3;letter-spacing:-.01em;margin:0 6px 4px}
 .weeks>p{margin:0 6px 12px;color:var(--muted);font-size:13px}
 .charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
 .chart-card{position:relative;margin:0;padding:14px 14px 10px;border-radius:26px;background:var(--glass);border:1px solid var(--line)}

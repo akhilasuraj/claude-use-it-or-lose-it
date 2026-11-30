@@ -165,3 +165,24 @@ func TestPausedAccountIsListedAfterUsableOnes(t *testing.T) {
 		t.Fatalf("after the cooldown the soonest reset must lead again, got %q", d.chosenID())
 	}
 }
+
+// A request served before the first listing after a start is counted under the credential
+// ID, since the plugin does not know the account yet. The next listing must fold it into the
+// account, or the page shows the account twice: once by e-mail, once by auth file name.
+func TestCostsBeforeTheFirstListingJoinTheirAccount(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	now := time.Now()
+	e := entry("claude-1a2b3c-a@example.com.json")
+	e.Label = "a@example.com"
+	state.mu.Lock()
+	state.accounts = map[string]accountState{}
+	state.mu.Unlock()
+	handleUsage(usageRecord(e.ID, "claude-opus-4-8", now, pluginapi.UsageDetail{InputTokens: 1e6}))
+	refreshWith(t, &fakeHost{entries: []pluginapi.HostAuthFileEntry{e}, usage: map[string]map[string]usageWindow{e.AuthIndex: roomWindows(now)}})
+	handleUsage(usageRecord(e.ID, "claude-opus-4-8", now, pluginapi.UsageDetail{InputTokens: 1e6}))
+	sum := costs.summarize(now, 7*24*time.Hour)
+	if len(sum.Accounts) != 1 || sum.Accounts[0].Account != "a@example.com" || sum.Accounts[0].Tokens.Requests != 2 {
+		t.Fatalf("accounts = %+v; want both requests under a@example.com", sum.Accounts)
+	}
+}

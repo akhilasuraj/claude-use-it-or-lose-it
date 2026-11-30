@@ -25,6 +25,10 @@ const pageCSS = `
   --liquid-ok:#7fd9b5;--liquid-warm:#ffc46b;--liquid-hot:#ff8fab;
   --btn-ink:#2d2a26;--focus:#2d2a26;
   --blob-opacity:.34;
+  --tint-bad:color-mix(in srgb,var(--pink) 34%,var(--glass));--tint-bad-line:color-mix(in srgb,var(--pink) 70%,transparent);
+  --tint-warn:color-mix(in srgb,var(--butter) 50%,var(--glass));--tint-warn-line:color-mix(in srgb,#e0b400 45%,transparent);
+  --tint-info:color-mix(in srgb,var(--lavender) 30%,var(--glass));--tint-info-line:color-mix(in srgb,var(--lavender) 75%,transparent);
+  --icon-bad:#c0365e;--icon-warn:#9a7400;--icon-info:#6a52c8;
   ` + chartTokensLight + `
 }
 /*DARK*/
@@ -33,6 +37,7 @@ html{scroll-padding-top:96px;scrollbar-color:var(--lavender) transparent;backgro
 body{margin:0;min-height:100dvh;color:var(--ink);background:linear-gradient(160deg,var(--bg),var(--bg-2));
   font:15px/1.5 ui-rounded,"SF Pro Rounded","Nunito","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 :focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:12px}
+::selection{background:color-mix(in srgb,var(--lavender) 55%,transparent);color:var(--ink)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---- floating bubbles ---- */
@@ -63,7 +68,7 @@ main{max-width:1080px;margin:0 auto;padding:0 16px 40px}
 .logo{flex:none;width:40px;height:40px;border-radius:50%;
   background:conic-gradient(from 200deg,var(--lavender),var(--pink),var(--peach),var(--mint),var(--sky),var(--lavender));
   box-shadow:inset 0 -6px 12px rgb(0 0 0 / .08),0 6px 16px -6px var(--shadow)}
-h1{font-size:18px;line-height:1.2;margin:0;letter-spacing:-.01em}
+h1{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.015em}
 .sub{color:var(--muted);font-size:13px}
 .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .btn{--spring:linear(0,.016 .5%,.06 1%,.226 2%,1.116 5.4%,1.375 6.6%,1.527 7.7%,1.565 8.2%,1.585 8.8%,1.581 9.3%,1.559 9.8%,1.458 10.9%,.937 14.3%,.784 15.5%,.693 16.6%,.67 17.1%,.657 17.7%,.671 18.7%,.729 19.8%,1.042 23.3%,1.13 24.5%,1.182 25.6%,1.201 26.7%,1.192 27.7%,1.156 28.8%,.977 32.2%,.925 33.4%,.894 34.5%,.882 35.6%,.887 36.6%,.907 37.7%,1.045 42.4%,1.069 44.5%,1.059 46.3%,.979 50.9%,.96 53.4%,.966 55.3%,1.013 59.9%,1.024 62.3%,.986 71.2%,1.008 79.9%,.995 88.9%,1);
@@ -83,11 +88,14 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 
 /* ---- notices ---- */
 .notice{margin:14px 0 0;padding:10px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--line)}
-.notice.bad{background:color-mix(in srgb,var(--pink) 35%,var(--glass))}
-.notice.shadow{background:color-mix(in srgb,var(--lavender) 35%,var(--glass))}
-.notice.update{background:color-mix(in srgb,var(--lavender) 35%,var(--glass))}
+.notice:has(> .ic){display:flex;gap:10px;align-items:flex-start}
+.ic{flex:none;width:18px;height:18px;margin-top:2px}
+.notice.bad{background:var(--tint-bad);border-color:var(--tint-bad-line)}
+.notice.bad .ic{color:var(--icon-bad)}
+.notice.shadow,.notice.update{background:var(--tint-info);border-color:var(--tint-info-line)}
 .update-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
-.notice.unused{background:color-mix(in srgb,var(--butter) 45%,var(--glass))}
+.notice.unused{background:var(--tint-warn);border-color:var(--tint-warn-line)}
+.notice.unused .ic{color:var(--icon-warn)}
 .notice a{color:inherit;font-weight:600;text-underline-offset:2px}
 .keyform{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .keyform input{flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass-strong);color:var(--ink);font:inherit}
@@ -97,14 +105,17 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 .hero{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin:18px 0;padding:20px;border-radius:32px;
   background:var(--glass);border:1px solid var(--line);box-shadow:0 18px 40px -24px var(--shadow)}
 .hero .bubble{--size:120px}
-.eyebrow{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
-  padding:3px 10px;border-radius:999px;background:var(--mint);color:#1f3b30}
-.hero h2{margin:8px 0 2px;font-size:clamp(18px,4.5cqi,24px);overflow-wrap:anywhere}
+.hero-title{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-bottom:4px}
+.hero h2{margin:0;font-size:clamp(18px,4.5cqi,24px);line-height:1.25;overflow-wrap:anywhere;min-width:0}
 .hero p{margin:0;color:var(--muted)}
+.hero time{white-space:nowrap}
+.hero .hero-warn{display:flex;gap:8px;align-items:flex-start;width:fit-content;margin-top:12px;padding:8px 12px;border-radius:16px;
+  background:var(--tint-warn);border:1px solid var(--tint-warn-line);color:var(--ink);font-weight:600}
+.hero-warn .ic{color:var(--icon-warn);margin-top:1px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--glass-strong);border:1px solid var(--line)}
 .hero-wrap{container-type:inline-size}
-@container (width < 460px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.chips{justify-content:center}}
+@container (width < 460px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.chips,.hero-title{justify-content:center}.hero .hero-warn{margin-inline:auto;text-align:start}}
 
 /* ---- liquid bubble gauge ---- */
 .bubble{--size:48px;--fill:0%;--liquid:var(--liquid-ok);position:relative;flex:none;width:var(--size);height:var(--size);border-radius:50%;
@@ -125,7 +136,7 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 /* ---- table as bubble rows ---- */
 .table-wrap{container-type:inline-size;container-name:tbl;overflow-x:auto;border-radius:28px}
 table{width:100%;border-collapse:separate;border-spacing:0 10px}
-caption{text-align:left;font-weight:800;font-size:15px;padding:4px 6px 0}
+caption{text-align:left;font-weight:800;font-size:20px;line-height:1.3;letter-spacing:-.01em;padding:4px 6px 0}
 thead th{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 14px 0}
 tbody th,tbody td{background:var(--glass);padding:14px;text-align:left;vertical-align:middle;
   border-block:1px solid var(--line);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -187,14 +198,15 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
   thead{display:none}
   caption{padding-bottom:10px}
   table{border-spacing:0}
-  tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:10px;padding:12px 16px 14px;margin-block-end:10px;
+  tbody tr{display:flex;flex-wrap:wrap;align-items:center;padding:12px 16px 14px;margin-block-end:10px;
     border-radius:22px;background:var(--glass);border:1px solid var(--line);overflow:clip}
+  /* a full-width break between the name line and the figures */
+  tbody tr::before{content:"";order:1;flex-basis:100%}
   tbody tr.is-inuse{background:color-mix(in srgb,var(--mint) 30%,var(--glass))}
   tbody th,tbody td,tbody tr.is-inuse th,tbody tr.is-inuse td{background:transparent;border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
-  tbody th{grid-column:1 / 4;grid-row:1;padding:0;align-self:center}
-  tbody th:only-child{grid-column:1 / -1}
-  tbody td:last-child{grid-column:4;grid-row:1;padding:0;justify-self:end;align-self:center;border:0}
-  tbody td{display:flex;flex-direction:column;align-items:flex-start;gap:2px;grid-row:2;padding:10px 10px 0 0;border-top:1px solid var(--line)}
+  tbody th{flex:1 1 0;min-width:0;padding:0}
+  tbody td:last-child{order:0;flex:none;margin-inline-start:10px;margin-top:0;padding:0;border:0}
+  tbody td{order:2;flex:1 1 25%;min-width:0;align-self:stretch;display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:10px;padding:10px 10px 0 0;border-top:1px solid var(--line)}
   tbody td::before{content:attr(data-label);font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
   tbody td:last-child::before{content:none}
   .acct .meta{display:none}
@@ -206,10 +218,7 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
 }
 /* phone: the figures in two columns */
 @container tbl (width < 440px){
-  tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}
-  tbody th{grid-column:1}
-  tbody td:last-child{grid-column:2}
-  tbody td{grid-row:auto}
+  tbody td{flex-basis:50%}
   tbody td:nth-child(4),tbody td:nth-child(5){border-top:0;padding-top:0}
 }
 
@@ -254,6 +263,10 @@ const darkTokens = `
     --liquid-ok:#6fcfa8;--liquid-warm:#eeb257;--liquid-hot:#ee839d;
     --btn-ink:#151412;--focus:#f6f4f1;
     --blob-opacity:.14;
+    --tint-bad:color-mix(in srgb,var(--pink) 13%,var(--glass-strong));--tint-bad-line:color-mix(in srgb,var(--pink) 45%,transparent);
+    --tint-warn:color-mix(in srgb,var(--butter) 11%,var(--glass-strong));--tint-warn-line:color-mix(in srgb,var(--butter) 40%,transparent);
+    --tint-info:color-mix(in srgb,var(--lavender) 13%,var(--glass-strong));--tint-info-line:color-mix(in srgb,var(--lavender) 45%,transparent);
+    --icon-bad:var(--pink);--icon-warn:var(--butter);--icon-info:var(--lavender);
 ` + chartTokensDark
 
 // whiteTokens match the panel's "white" theme: pure white surfaces, same pastel accents.
@@ -286,6 +299,10 @@ sync();new MutationObserver(sync).observe(p,{attributes:true,attributeFilter:['d
 
 // infoIcon is an inline "i in a circle" glyph for the header's info button.
 const infoIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>`
+
+// alertIcon and hourglassIcon lead the warning notices, so their meaning never rests on colour alone.
+const alertIcon = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>`
+const hourglassIcon = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h11M6.5 21h11"/><path d="M7.5 3c0 5 9 6 9 9s-9 4-9 9M16.5 3c0 5-9 6-9 9s9 4 9 9"/></svg>`
 
 // pageJS updates the page in place instead of reloading: live countdowns, periodic refresh of
 // the content, an in-place "Refresh now", and the motion switch in the info popover.
@@ -542,38 +559,29 @@ func renderPage(notice string, now time.Time) []byte {
 		fmt.Fprintf(&b, `<p class="notice">%s</p>`, html.EscapeString(notice))
 	}
 	if lastErr != "" {
-		fmt.Fprintf(&b, `<p class="notice bad">Last check failed: %s</p>`, html.EscapeString(lastErr))
+		fmt.Fprintf(&b, `<p class="notice bad">%s<span>Last check failed: %s</span></p>`, alertIcon, html.EscapeString(lastErr))
 	}
 	for _, rc := range ranked {
 		if acc := accounts[rc.id]; acc.LoginExpired {
-			fmt.Fprintf(&b, `<section class="notice bad login" aria-label="Login expired"><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</section>`,
-				html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
+			fmt.Fprintf(&b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
+				alertIcon, html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
 		}
 	}
+	// Quota about to go unused. The account in use carries its warning in the hero instead.
 	for i, rc := range ranked {
+		if i == inUse {
+			continue
+		}
 		acc := accounts[rc.id]
 		left, projected, ok := unusedSoon(acc, paces[rc.id], now)
 		if !ok {
 			continue
 		}
-		weekly := acc.Windows[allModelsWindow]
-		amount := fmt.Sprintf("%.0f%% of its weekly limit is still unused", left)
-		if projected {
-			amount = fmt.Sprintf("about %.0f%% of its weekly limit would go unused at the current pace", left)
-		}
-		fmt.Fprintf(&b, `<p class="notice unused"><b>%s:</b> %s, and it resets %s.`,
-			html.EscapeString(acc.displayName()), amount, inTag(weekly.ResetsAt, now))
-		if i == inUse {
-			if cfg.Shadow {
-				b.WriteString(` This plugin would send requests to it first.`)
-			} else {
-				b.WriteString(` Requests go to it first.`)
-			}
-		}
-		b.WriteString(`</p>`)
+		fmt.Fprintf(&b, `<p class="notice unused">%s<span><b>%s:</b> %s, and it resets %s.</span></p>`,
+			hourglassIcon, html.EscapeString(acc.displayName()), unusedAmount(left, projected), inTag(acc.Windows[allModelsWindow].ResetsAt, now))
 	}
 	if cfg.Shadow {
-		b.WriteString(`<p class="notice shadow"><b>Watch only.</b> Requests use the normal routing. The page shows which account this plugin would pick, so you can compare before turning it on.</p>`)
+		b.WriteString(`<p class="notice shadow"><span><b>Watch only.</b> Requests use the normal routing. The page shows which account this plugin would pick, so you can compare before turning it on.</span></p>`)
 	}
 
 	// Hero: the account in use, i.e. the one the scheduler picks for every request right now.
@@ -583,12 +591,11 @@ func renderPage(notice string, now time.Time) []byte {
 		acc := accounts[top.id]
 		weekly := acc.Windows[allModelsWindow]
 		b.WriteString(bubbleHTML(weekly.Utilization, 120))
-		eyebrow := "In use"
+		status := "In use"
 		if cfg.Shadow {
-			eyebrow = "Would pick"
+			status = "Would pick"
 		}
-		fmt.Fprintf(&b, `<div><span class="eyebrow">%s</span>`, eyebrow)
-		fmt.Fprintf(&b, `<h2 id="inuse-title">%s</h2>`, html.EscapeString(acc.displayName()))
+		fmt.Fprintf(&b, `<div><div class="hero-title"><h2 id="inuse-title">%s</h2><span class="pill ok">%s</span></div>`, html.EscapeString(acc.displayName()), status)
 		fmt.Fprintf(&b, `<p>Weekly limit resets %s · %s</p>`,
 			inTag(weekly.ResetsAt, now),
 			dateTag(weekly.ResetsAt))
@@ -597,10 +604,20 @@ func renderPage(notice string, now time.Time) []byte {
 		if fh, ok := acc.Windows[fiveHourWindow]; ok {
 			fmt.Fprintf(&b, `<span class="chip">5-hour %s used</span>`, shownPct(fh.Utilization))
 		}
-		if headline, _ := paceSummary(paces[top.id], now); headline != "" {
+		left, projected, unused := unusedSoon(acc, paces[top.id], now)
+		if headline, _ := paceSummary(paces[top.id], now); headline != "" && !unused {
 			fmt.Fprintf(&b, `<span class="chip">%s</span>`, html.EscapeString(headline))
 		}
-		b.WriteString(`</div></div>`)
+		b.WriteString(`</div>`)
+		if unused {
+			first := "Requests go to it first."
+			if cfg.Shadow {
+				first = "This plugin would send requests to it first."
+			}
+			amount := unusedAmount(left, projected)
+			fmt.Fprintf(&b, `<p class="hero-warn">%s<span>%s. %s</span></p>`, hourglassIcon, strings.ToUpper(amount[:1])+amount[1:], first)
+		}
+		b.WriteString(`</div>`)
 	} else {
 		b.WriteString(bubbleHTML(0, 120))
 		title, text := "No data yet", "Until reset times arrive, requests use the normal routing strategy."
@@ -614,7 +631,7 @@ func renderPage(notice string, now time.Time) []byte {
 		case waitLoginExpired:
 			title, text = "Login expired", "Every available account needs a new login. Until then requests use the normal routing strategy."
 		}
-		fmt.Fprintf(&b, `<div><span class="eyebrow">Waiting</span><h2 id="inuse-title">%s</h2><p>%s</p></div>`, title, text)
+		fmt.Fprintf(&b, `<div><div class="hero-title"><h2 id="inuse-title">%s</h2><span class="pill idle">Waiting</span></div><p>%s</p></div>`, title, text)
 	}
 	b.WriteString(`</section></div>`)
 
@@ -780,6 +797,14 @@ func renderShell() []byte {
 	b.WriteString(`<noscript><p class="notice">This page needs JavaScript.</p></noscript>`)
 	pageEnd(&b)
 	return b.Bytes()
+}
+
+// unusedAmount says how much of an account's weekly limit is, or would be, left unused.
+func unusedAmount(left float64, projected bool) string {
+	if projected {
+		return fmt.Sprintf("about %.0f%% of its weekly limit would go unused at the current pace", left)
+	}
+	return fmt.Sprintf("%.0f%% of its weekly limit is still unused", left)
 }
 
 // shownPct writes a usage figure for the page. Anthropic reports a little over 100 when

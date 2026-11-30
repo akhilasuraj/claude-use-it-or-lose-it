@@ -398,8 +398,16 @@ func (r *refresher) refreshAll() {
 			delete(r.accounts, id)
 		}
 	}
+	keys := make(map[string]string, len(r.accounts))
+	for id, acc := range r.accounts {
+		keys[strings.ToLower(id)] = historyKey(acc)
+	}
 	r.lastErr = ""
 	r.mu.Unlock()
+	// Requests served before this listing may be counted under a credential ID.
+	for id, key := range keys {
+		costs.rename(id, key)
+	}
 	r.checkedAll.Store(true)
 	history.save()
 	costs.save()
