@@ -36,7 +36,7 @@ While the plugin makes the choice, your `routing.strategy` setting and account p
 - **Live updates.** Every Claude response carries `anthropic-ratelimit-unified-*` headers with the 5-hour and weekly usage. The plugin reads them from each finished request, so the numbers stay current between checks without extra calls.
 - **Never per request.** Picking an account only reads cached data. It never waits on the network.
 
-When Anthropic refuses a request with a rate limit, CLIProxyAPI holds that account back (a cooldown) and offers it again later. Anthropic can do this even when the usage figures still show room, so the plugin leaves such a cooldown alone. The status page shows the account as *Paused* as soon as the refusal comes in. The one exception: if an account's readings showed a limit at 100% and a check then shows it reset early, the plugin clears the cooldown so the account can be used right away. It does this at most once every 30 minutes per account. A refusal at a full limit keeps that limit at 100% until it resets, even if the next usage check reads it slightly lower (Anthropic's usage figure can lag or round down, to 99% for example), so the account isn't offered again only to be refused.
+When Anthropic refuses a request with a rate limit, CLIProxyAPI holds that account back (a cooldown) and offers it again later. Anthropic can do this even when the usage figures still show room, so the plugin leaves such a cooldown alone. The status page shows the account as *Paused* as soon as the refusal comes in. The one exception: if an account's readings showed a limit at 100% and a check then shows it reset early, the plugin clears the cooldown so the account can be used right away. It does this at most once every 30 minutes per account. A refusal at a full limit keeps that limit at 100% until it resets, even if the next usage check reads it slightly lower (Anthropic's usage figure can lag or round down: anything from 95% up is taken as still full), so the account isn't offered again only to be refused.
 
 ## Install
 
@@ -57,7 +57,7 @@ Use It or Lose It is in the official CLIProxyAPI plugin store.
 
 3. **Open the status page.** Choose **Use It or Lose It** under **Plugins** in the panel's menu. The defaults work as they are; see [Settings](#settings) to change them.
 
-When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to it without a restart. You can delete older versions from the plugins folder afterwards.
+When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, click the **ⓘ** button and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to it without a restart. You can delete older versions from the plugins folder afterwards.
 
 If you installed the plugin by hand before, delete that copy from your plugins folder, so only one copy is left.
 
@@ -161,7 +161,7 @@ The plugin uses these CLIProxyAPI host calls:
 | `host.routing.reset_cooldown` | Clears the cooldown on an account whose full limit was reset early. |
 | `host.log` | Writes its own lines to the CLIProxyAPI log. |
 
-**Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else.
+**Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else. The status page also asks your own CLIProxyAPI's plugin store list (with the management key you already use) whether a newer version exists; **Check for updates** makes CLIProxyAPI look up the latest releases on GitHub, as its Store page does.
 
 **Disk:** it writes two files. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed.
 

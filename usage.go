@@ -176,7 +176,8 @@ func mergeChecked(prev, checked map[string]usageWindow, since time.Time) map[str
 
 // fullMargin is how far below 100 percent a usage check may read and still be taken as
 // lagging behind a limit already seen full, rather than as a reset.
-const fullMargin = 2
+// sub2api uses the same margin to keep samples hugging 100 from flapping.
+const fullMargin = 5
 
 // stillFull reports whether a check reading (checked) understates a limit an earlier reading
 // (prev) showed full in the same cycle. Usage within a cycle only grows, but the usage check

@@ -85,6 +85,8 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 .notice{margin:14px 0 0;padding:10px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--line)}
 .notice.bad{background:color-mix(in srgb,var(--pink) 35%,var(--glass))}
 .notice.shadow{background:color-mix(in srgb,var(--lavender) 35%,var(--glass))}
+.notice.update{background:color-mix(in srgb,var(--lavender) 35%,var(--glass))}
+.update-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
 .notice.unused{background:color-mix(in srgb,var(--butter) 45%,var(--glass))}
 .notice a{color:inherit;font-weight:600;text-underline-offset:2px}
 .keyform{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
@@ -347,7 +349,8 @@ async function pull(query){
     if(!r.ok)throw new Error('HTTP '+r.status);
     const doc=new DOMParser().parseFromString(await r.text(),'text/html');
     const next=doc.getElementById('app');const focusId=document.activeElement&&document.activeElement.id;
-    if(next){document.getElementById('app').replaceWith(next);applyPeriod();if(window.bindCharts)window.bindCharts();}
+    if(next){document.getElementById('app').replaceWith(next);applyPeriod();placeUpdateNote();if(window.bindCharts)window.bindCharts();}
+    if(!updateAsked){updateAsked=true;checkUpdate(false);}
     root.dataset.reload=doc.documentElement.dataset.reload||'60';
     const n=next&&next.querySelector('.notice');if(n&&live)live.textContent=n.textContent;
     if(focusId){const el=document.getElementById(focusId);if(el)el.focus();}
@@ -357,6 +360,7 @@ async function pull(query){
 }
 document.addEventListener('click',e=>{
   const a=e.target.closest('a.refresh');if(a){e.preventDefault();pull('?action=refresh');return;}
+  if(e.target.closest('#update-check')){checkUpdate(true);return;}
   // Inside the panel, open its page by route so it works wherever the panel is served from.
   const p=e.target.closest('a[data-panel]');
   if(p&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){try{if(window.parent!==window){window.parent.location.hash=p.dataset.panel;e.preventDefault();}}catch{}}
@@ -368,6 +372,43 @@ try{if(localStorage.getItem('rs-motion')==='paused')root.dataset.motion='paused'
 if(sw){sw.checked=root.dataset.motion!=='paused';
   sw.addEventListener('change',()=>{if(sw.checked)delete root.dataset.motion;else root.dataset.motion='paused';
     try{localStorage.setItem('rs-motion',sw.checked?'on':'paused');}catch{}});}
+// Updates. The proxy's plugin store remembers each plugin's latest release for an hour, and
+// the panel never asks it to look again, so a new release can take an hour to show there.
+// After the first load the page asks the store without forcing a look (no network call unless
+// that hour is up); the button forces one, which also makes the panel's Store page show the
+// Update button straight away.
+const STORE_PATHS=['/v8/management/plugins/store','/v0/management/plugin-store'];
+let updateAsked=false,updateNote=null;
+const bare=v=>String(v||'').trim().replace(/^v/i,'');
+function placeUpdateNote(){if(!updateNote)return;const h=document.querySelector('#app header.bar');
+  if(h)h.after(updateNote);}
+async function checkUpdate(force){
+  const btn=document.getElementById('update-check'),out=document.getElementById('update-status');
+  const id=btn&&btn.dataset.plugin,mine=btn&&btn.dataset.version;const cred=managementKey();
+  if(!id||!cred){if(force&&out)out.textContent='Enter the management key first.';return;}
+  if(force){btn.disabled=true;if(out)out.textContent='Checking…';}
+  try{let r;
+    for(const p of STORE_PATHS){
+      r=await fetch(p+(force?'?refresh=true':''),{cache:'no-store',headers:{Authorization:'Bearer '+cred.key}});
+      if(r.status!==404)break;}
+    if(!r.ok)throw new Error(r.status===401||r.status===403?'the proxy refused the request':'HTTP '+r.status);
+    const list=((await r.json())||{}).plugins||[];
+    const me=list.find(p=>p.id===id&&p.installed)||list.find(p=>p.id===id);
+    if(!me){if(out)out.textContent='This plugin is not in the plugin store list.';return;}
+    const latest=bare(me.version),have=bare(me.installed_version)||mine;
+    if(me.update_available&&latest){
+      if(out)out.textContent='Version '+latest+' is available. You have '+have+'.';
+      if(!updateNote){updateNote=document.createElement('section');updateNote.className='notice update';
+        updateNote.setAttribute('aria-label','Update available');}
+      updateNote.replaceChildren();const b=document.createElement('b');b.textContent='Version '+latest+' is available.';
+      const a=document.createElement('a');a.href='/management.html#/plugins?view=store';a.dataset.panel='#/plugins?view=store';
+      a.target='_top';a.textContent='Open the plugin store';
+      updateNote.append(b,' You have '+have+'. ',a,' and click Update.');placeUpdateNote();
+    }else{
+      if(out)out.textContent=force?'You have the latest version, '+(have||latest)+'.':out.textContent;
+      if(updateNote){updateNote.remove();updateNote=null;}}
+  }catch(e){if(force&&out)out.textContent='Could not check for updates: '+e.message+'.';}
+  finally{if(btn)btn.disabled=false;}}
 // The API value period the viewer picked, kept across updates and visits.
 const PERIOD='uiol-cost-period';
 function applyPeriod(){try{const v=localStorage.getItem(PERIOD);
@@ -721,6 +762,8 @@ func pageEnd(b *bytes.Buffer) {
 	b.WriteString(`<p><b>API value.</b> Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced at the 5-minute rate, because requests do not say which cache duration they used, and fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.</p>`)
 	b.WriteString(`<p><b>History.</b> Readings are kept for ` + fmt.Sprintf("%.0f", historyRetention.Hours()/24) + ` days. Picks and sent counts start at zero when the proxy starts.</p>`)
 	b.WriteString(`<p><b>Settings.</b> Plugins page → ` + pluginName + `.</p>`)
+	b.WriteString(`<div class="update-row"><button type="button" id="update-check" class="btn ghost" data-plugin="` + pluginName + `" data-version="` + pluginVersion + `">Check for updates</button>`)
+	b.WriteString(`<span id="update-status" class="meta" role="status">Version ` + pluginVersion + ` installed.</span></div>`)
 	// switch is native in Safari; role="switch" plus our own styling covers other browsers.
 	b.WriteString(`<label class="setting"><span>Background motion<span class="meta">Also off when your system reduces motion.</span></span><input id="motion" type="checkbox" switch role="switch" checked></label>`)
 	b.WriteString(`</div>`)

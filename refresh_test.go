@@ -235,6 +235,8 @@ func TestStillFull(t *testing.T) {
 		want          bool
 	}{
 		{"lagging check", full, usageWindow{Utilization: 99, ResetsAt: reset}, true},
+		{"lagging further", full, usageWindow{Utilization: 96, ResetsAt: reset}, true},
+		{"well below full", full, usageWindow{Utilization: 90, ResetsAt: reset}, false},
 		{"early reset, same time", full, usageWindow{Utilization: 20, ResetsAt: reset}, false},
 		{"new cycle", full, usageWindow{Utilization: 99, ResetsAt: reset.Add(5 * time.Hour)}, false},
 		{"no reset time", full, usageWindow{Utilization: 99}, false},
