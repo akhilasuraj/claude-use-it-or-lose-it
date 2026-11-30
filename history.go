@@ -208,6 +208,9 @@ func (h *historyStore) prune(now time.Time) {
 // save writes the history if it changed. It writes to a temporary file first so a crash
 // mid-write never leaves a broken file behind.
 func (h *historyStore) save() {
+	if superseded() {
+		return // the newer copy owns the file
+	}
 	h.saveMu.Lock()
 	defer h.saveMu.Unlock()
 	h.mu.Lock()

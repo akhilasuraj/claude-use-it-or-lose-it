@@ -593,9 +593,9 @@ func renderPage(notice string, now time.Time) []byte {
 			inTag(weekly.ResetsAt, now),
 			dateTag(weekly.ResetsAt))
 		b.WriteString(`<div class="chips">`)
-		fmt.Fprintf(&b, `<span class="chip">Weekly %.0f%% used</span>`, weekly.Utilization)
+		fmt.Fprintf(&b, `<span class="chip">Weekly %s used</span>`, shownPct(weekly.Utilization))
 		if fh, ok := acc.Windows[fiveHourWindow]; ok {
-			fmt.Fprintf(&b, `<span class="chip">5-hour %.0f%% used</span>`, fh.Utilization)
+			fmt.Fprintf(&b, `<span class="chip">5-hour %s used</span>`, shownPct(fh.Utilization))
 		}
 		if headline, _ := paceSummary(paces[top.id], now); headline != "" {
 			fmt.Fprintf(&b, `<span class="chip">%s</span>`, html.EscapeString(headline))
@@ -650,7 +650,7 @@ func renderPage(notice string, now time.Time) []byte {
 		}
 
 		if hasWeekly {
-			fmt.Fprintf(&b, `<td data-label="Weekly used"><span class="gauge">%s<span class="pct">%.0f%%</span></span></td>`, bubbleHTML(weekly.Utilization, 0), weekly.Utilization)
+			fmt.Fprintf(&b, `<td data-label="Weekly used"><span class="gauge">%s<span class="pct">%s</span></span></td>`, bubbleHTML(weekly.Utilization, 0), shownPct(weekly.Utilization))
 		} else {
 			b.WriteString(`<td data-label="Weekly used"><span class="meta">–</span></td>`)
 		}
@@ -660,8 +660,8 @@ func renderPage(notice string, now time.Time) []byte {
 			if fh.ResetsAt.After(now) {
 				reset = `<span class="meta">resets ` + inTag(fh.ResetsAt, now) + `</span>`
 			}
-			fmt.Fprintf(&b, `<td data-label="5-hour used"><span><span class="pct">%.0f%%</span><progress class="%s" max="100" value="%.0f" aria-label="5-hour usage, %s"></progress>%s</span></td>`,
-				fh.Utilization, toneClass(fh.Utilization), math.Max(0, math.Min(100, fh.Utilization)), html.EscapeString(label), reset)
+			fmt.Fprintf(&b, `<td data-label="5-hour used"><span><span class="pct">%s</span><progress class="%s" max="100" value="%.0f" aria-label="5-hour usage, %s"></progress>%s</span></td>`,
+				shownPct(fh.Utilization), toneClass(fh.Utilization), math.Max(0, math.Min(100, fh.Utilization)), html.EscapeString(label), reset)
 		} else {
 			b.WriteString(`<td data-label="5-hour used"><span class="meta">–</span></td>`)
 		}
@@ -684,7 +684,7 @@ func renderPage(notice string, now time.Time) []byte {
 			pill("idle", "Renewing login", "Waiting for a new login token. Checking again soon.")
 		case acc.failureShown():
 			pill("bad", "Check failed", "Couldn't read usage: "+acc.Error)
-		case acc.Unavailable:
+		case acc.paused(now):
 			tip := "Paused after a rate limit."
 			if acc.RetryAfter.After(now) {
 				tip = "Paused after a rate limit, back in " + humanDuration(acc.RetryAfter.Sub(now)) + "."
@@ -780,6 +780,13 @@ func renderShell() []byte {
 	b.WriteString(`<noscript><p class="notice">This page needs JavaScript.</p></noscript>`)
 	pageEnd(&b)
 	return b.Bytes()
+}
+
+// shownPct writes a usage figure for the page. Anthropic reports a little over 100 when
+// requests already running finish after the limit filled; the limit is simply full then.
+// It rounds down, so 100% means full and 99.6 is not shown as a full limit.
+func shownPct(v float64) string {
+	return fmt.Sprintf("%.0f%%", math.Floor(math.Max(0, math.Min(100, v))))
 }
 
 func humanDuration(d time.Duration) string {

@@ -45,7 +45,7 @@ func handleUsage(raw []byte) {
 		// proxy hold the account back, so show that now rather than at the next check, and
 		// keep its headers: they tell whether a limit was full.
 		if rec.Failure.StatusCode == http.StatusTooManyRequests {
-			markRateLimited(rec.AuthID, rec.Model, windowsFromHeaders(rec.ResponseHeaders, at), at)
+			markRateLimited(rec.AuthID, windowsFromHeaders(rec.ResponseHeaders, at), at)
 		}
 		return
 	}
@@ -127,13 +127,13 @@ func applyHeaderWindows(authID string, windows map[string]usageWindow, at time.T
 // the account back, and the response headers still carry its usage. Unlike a served request
 // it does not clear a failed check. The proxy may hold the account back for that model only;
 // the next pick for another model offers it again, and markOffered then clears the mark.
-func markRateLimited(authID, model string, windows map[string]usageWindow, at time.Time) {
+func markRateLimited(authID string, windows map[string]usageWindow, at time.Time) {
 	acc, ok := state.updateAccount(authID, func(acc *accountState) {
 		acc.Windows = mergeWindows(acc.Windows, windows)
 		// Records come through a queue, so a refusal can arrive after the cooldown it caused
 		// has ended and a pick has offered the account again. Order by when it happened.
 		if at.After(acc.AvailabilityAt) {
-			acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt, acc.CooldownModel = true, time.Time{}, at, model
+			acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt = true, time.Time{}, at
 		}
 	})
 	if ok && len(windows) > 0 {

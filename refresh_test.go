@@ -185,11 +185,11 @@ func TestRefreshKeepsARefusalDuringTheCheck(t *testing.T) {
 		// Anthropic refuses a request while the check is in flight (which takes a moment).
 		onFetch: func(string) {
 			time.Sleep(2 * time.Millisecond)
-			markRateLimited("a", "m", nil, time.Now())
+			markRateLimited("a", nil, time.Now())
 		},
 	}
 	refreshWith(t, host)
-	if acc := snapshotAccounts()["a"]; !acc.Unavailable || acc.CooldownModel != "m" {
+	if acc := snapshotAccounts()["a"]; !acc.Unavailable {
 		t.Fatalf("a refusal during the check must survive it: %+v", acc)
 	}
 	if len(host.resets) != 0 {
@@ -210,7 +210,7 @@ func TestRefreshKeepsALimitTheRefusalShowedFull(t *testing.T) {
 	h := http.Header{}
 	h.Set("Anthropic-Ratelimit-Unified-5h-Utilization", "1.0")
 	h.Set("Anthropic-Ratelimit-Unified-5h-Reset", strconv.FormatInt(reset.Unix(), 10))
-	markRateLimited("a", "m", windowsFromHeaders(h, now.Add(-time.Minute)), now.Add(-time.Minute))
+	markRateLimited("a", windowsFromHeaders(h, now.Add(-time.Minute)), now.Add(-time.Minute))
 	checked := roomWindows(now)
 	checked[fiveHourWindow] = usageWindow{Utilization: 99, ResetsAt: reset.Add(time.Second)}
 	e := entry("a")

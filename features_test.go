@@ -61,6 +61,8 @@ func TestMergeWindowsKeepsNewerAndReset(t *testing.T) {
 
 func resetGlobals(t *testing.T) {
 	t.Helper()
+	claimPath.Store("")
+	standingDown.Store(false)
 	state.mu.Lock()
 	state.accounts = map[string]accountState{}
 	state.lastRun, state.nextRun, state.lastErr = time.Time{}, time.Time{}, ""
@@ -613,7 +615,7 @@ func TestLateRefusalDoesNotUndoANewerPick(t *testing.T) {
 	state.mu.Lock()
 	state.accounts = map[string]accountState{"a": {ID: "a", AvailabilityAt: now}} // offered by a pick just now
 	state.mu.Unlock()
-	markRateLimited("a", "m", nil, now.Add(-10*time.Second)) // the refusal happened before that pick
+	markRateLimited("a", nil, now.Add(-10*time.Second)) // the refusal happened before that pick
 	if snapshotAccounts()["a"].Unavailable {
 		t.Fatal("a refusal older than the last pick must not mark the account cooling down")
 	}
@@ -637,7 +639,7 @@ func TestRefusalBeforeAPickArrivingAfterItIsIgnored(t *testing.T) {
 	state.mu.Unlock()
 	// The cooldown ended and a pick offered the account before the refusal's record came in.
 	markOffered([]pluginapi.SchedulerAuthCandidate{{ID: "a", Provider: "claude"}})
-	markRateLimited("a", "m", nil, refused)
+	markRateLimited("a", nil, refused)
 	if snapshotAccounts()["a"].Unavailable {
 		t.Fatal("a refusal from before the last pick must not pause the account")
 	}
@@ -692,14 +694,14 @@ func TestListingKeepsCooldownChangesSeenSinceItWasRead(t *testing.T) {
 	state.accounts = map[string]accountState{"a": {ID: "a"}, "b": {ID: "b", Unavailable: true}}
 	state.mu.Unlock()
 	// After the list was read, a was refused and b was offered by a pick.
-	markRateLimited("a", "m", nil, listedAt.Add(time.Second))
+	markRateLimited("a", nil, listedAt.Add(time.Second))
 	markOffered([]pluginapi.SchedulerAuthCandidate{{ID: "b", Provider: "claude"}})
 	b := entry("b")
 	b.Unavailable = true
 	state.applyListing(entry("a"), listedAt)
 	state.applyListing(b, listedAt)
 	got := snapshotAccounts()
-	if !got["a"].Unavailable || got["a"].CooldownModel != "m" || got["b"].Unavailable {
+	if !got["a"].Unavailable || got["b"].Unavailable {
 		t.Fatalf("updates newer than the listing were lost: %+v", got)
 	}
 	// A later listing is newer than both, so it wins.
@@ -720,7 +722,7 @@ func TestFailedCheckKeepsNewerReadings(t *testing.T) {
 	state.mu.Unlock()
 	// A record from just before the check arrives while it runs; then the check fails. (The
 	// old whole-map refresh lost this reading, because the failed check carried the old one.)
-	markRateLimited("a", "m", map[string]usageWindow{"seven_day": {Utilization: 35, At: start.Add(-time.Second)}}, start.Add(-time.Second))
+	markRateLimited("a", map[string]usageWindow{"seven_day": {Utilization: 35, At: start.Add(-time.Second)}}, start.Add(-time.Second))
 	state.applyCheck(entry("a"), start, nil, errors.New("network down"))
 	acc := snapshotAccounts()["a"]
 	if got := acc.Windows["seven_day"].Utilization; got != 35 || acc.Problem != problemOther {

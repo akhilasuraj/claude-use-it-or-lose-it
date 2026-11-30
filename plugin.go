@@ -20,7 +20,7 @@ import (
 const (
 	pluginName    = "claude-use-it-or-lose-it"
 	pluginTitle   = "Use It or Lose It"
-	pluginVersion = "1.3.2"
+	pluginVersion = "1.3.3"
 	resourcePath  = "/status"
 	// dataPath is the management route that serves the page with account data. Unlike the
 	// resource address, which anyone who can reach the proxy may open, it needs the
@@ -164,6 +164,9 @@ func configure(raw []byte) error {
 	}
 	previous, reconfigured := currentConfig.Load().(pluginConfig)
 	currentConfig.Store(cfg)
+	if !reconfigured || previous.HistoryDir != cfg.HistoryDir {
+		claimInstance(cfg.historyPath())
+	}
 	if previous.HistoryDir != cfg.HistoryDir || !history.loaded() {
 		history.load(cfg.historyPath())
 	}
@@ -364,7 +367,7 @@ func decide(cands []pluginapi.SchedulerAuthCandidate, accounts map[string]accoun
 	}
 	first, next := -1, -1
 	for i, rc := range d.order {
-		if accounts[rc.id].Unavailable {
+		if accounts[rc.id].paused(now) {
 			continue
 		}
 		if first < 0 {
@@ -404,7 +407,7 @@ func rankCandidates(cands []pluginapi.SchedulerAuthCandidate, accounts map[strin
 		rc := rankedCandidate{id: c.ID, priority: c.Priority}
 		acc, ok := accounts[c.ID]
 		rc.expired = ok && acc.LoginExpired
-		rc.paused = ok && acc.Unavailable
+		rc.paused = ok && acc.paused(now)
 		// Readings stay usable after a failed check; only an expired login makes them meaningless.
 		if ok && !acc.LoginExpired {
 			if w, ok := acc.Windows[allModelsWindow]; ok && w.ResetsAt.After(now) {

@@ -296,6 +296,9 @@ func (s *costStore) loadFile(path string) {
 
 // save writes the tallies if they changed.
 func (s *costStore) save() {
+	if superseded() {
+		return // the newer copy owns the file
+	}
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
 	s.mu.Lock()

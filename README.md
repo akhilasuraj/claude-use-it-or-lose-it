@@ -57,7 +57,9 @@ Use It or Lose It is in the official CLIProxyAPI plugin store.
 
 3. **Open the status page.** Choose **Use It or Lose It** under **Plugins** in the panel's menu. The defaults work as they are; see [Settings](#settings) to change them.
 
-When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, click the **ⓘ** button and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to it without a restart. You can delete older versions from the plugins folder afterwards.
+When a new version is released, the store shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, click the **ⓘ** button and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows.
+
+After an update, CLIProxyAPI keeps the previous version loaded in the background until it restarts. From version 1.3.3 on, an older copy notices the newer one and stops its usage checks, so only the newest version checks usage, writes files or clears cooldowns. Versions before 1.3.3 don't do this, so restart CLIProxyAPI once after updating from one of them. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to it without a restart. You can delete older versions from the plugins folder afterwards.
 
 If you installed the plugin by hand before, delete that copy from your plugins folder, so only one copy is left.
 
@@ -163,7 +165,7 @@ The plugin uses these CLIProxyAPI host calls:
 
 **Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else. The status page also asks your own CLIProxyAPI's plugin store list (with the management key you already use) whether a newer version exists; **Check for updates** makes CLIProxyAPI look up the latest releases on GitHub, as its Store page does.
 
-**Disk:** it writes two files. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed.
+**Disk:** it writes three files. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed. `instance.json` holds the process ID, version and a random ID of the plugin copy that's running (see the update note above).
 
 ## Compatibility
 

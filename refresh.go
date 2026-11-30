@@ -104,7 +104,6 @@ type accountState struct {
 	Unavailable    bool      // the proxy is holding it back (cooldown); it is not offered for picks
 	RetryAfter     time.Time // when the proxy's cooldown ends, if known
 	AvailabilityAt time.Time // when Unavailable was last set: by a listing, a pick or a refused request (wall clock)
-	CooldownModel  string    // the model a refused request was for, when that set Unavailable
 	Status         string
 	StatusMessage  string
 	FetchedAt      time.Time    // last successful usage check
@@ -142,6 +141,16 @@ func (a accountState) retrySoon() bool {
 	// A token being renewed keeps the quick pace until it counts as expired, so that takes
 	// about renewingChecks retries however the failures before it went.
 	return a.FailStreak <= retryChecks || (a.Problem == problemRenewing && a.FailCount <= renewingChecks)
+}
+
+// paused reports whether the proxy is holding the account back at now. A known retry time
+// that has passed means the cooldown is over, even before the proxy notices.
+func (a accountState) paused(now time.Time) bool {
+	return a.Unavailable && !cooldownOver(a.RetryAfter, now)
+}
+
+func cooldownOver(retryAfter, now time.Time) bool {
+	return !retryAfter.IsZero() && !retryAfter.After(now)
 }
 
 // exhausted reports whether the account's weekly or 5-hour limit is used up.
@@ -221,7 +230,7 @@ func markOffered(cands []pluginapi.SchedulerAuthCandidate) {
 	now := time.Now()
 	for _, c := range cands {
 		state.updateAccount(c.ID, func(acc *accountState) {
-			acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt, acc.CooldownModel = false, time.Time{}, now, ""
+			acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt = false, time.Time{}, now
 		})
 	}
 }
@@ -305,6 +314,9 @@ func (r *refresher) loop() {
 				default:
 				}
 			}
+		}
+		if superseded() {
+			return
 		}
 		r.refreshAll()
 		wait := r.nextWait(time.Now())
@@ -414,7 +426,9 @@ func (r *refresher) applyListing(e pluginapi.HostAuthFileEntry, listedAt time.Ti
 	acc.Status, acc.StatusMessage = e.Status, e.StatusMessage
 	// A pick or a refused request since the list was read is newer and wins.
 	if listedAt.After(acc.AvailabilityAt) {
-		acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt, acc.CooldownModel = e.Unavailable, e.NextRetryAfter, listedAt, ""
+		// The proxy clears an ended cooldown only when it next considers the account for a
+		// pick, so until then the listing still says unavailable, with a retry time in the past.
+		acc.Unavailable, acc.RetryAfter, acc.AvailabilityAt = e.Unavailable && !cooldownOver(e.NextRetryAfter, listedAt), e.NextRetryAfter, listedAt
 	}
 	if e.Disabled {
 		// A disabled account is not checked; it keeps its readings for when it is enabled.
@@ -469,7 +483,7 @@ func (r *refresher) applyCheck(e pluginapi.HostAuthFileEntry, checkStart time.Ti
 // reasons the usage figures do not show, and the proxy knows better then.
 // acc must be the account as it was right after a successful check that started at checkStart.
 func (r *refresher) clearStaleCooldown(acc accountState, wasFull bool, checkStart, now time.Time) {
-	if !acc.Unavailable || !wasFull || acc.Disabled || acc.Problem != problemNone || acc.AuthIndex == "" {
+	if !acc.paused(now) || !wasFull || acc.Disabled || acc.Problem != problemNone || acc.AuthIndex == "" {
 		return
 	}
 	// A refusal since the check started is at least as new as what the check saw, and
