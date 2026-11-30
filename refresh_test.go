@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"net/http"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -192,5 +194,55 @@ func TestRefreshKeepsARefusalDuringTheCheck(t *testing.T) {
 	}
 	if len(host.resets) != 0 {
 		t.Fatalf("resets = %v; the plugin must not lift a cooldown from a refusal during its check", host.resets)
+	}
+}
+
+// A request refused at a full 5-hour limit, then a usage check that rounds it down to 99:
+// the account must stay full and paused, not have its cooldown lifted.
+func TestRefreshKeepsALimitTheRefusalShowedFull(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	now := time.Now()
+	reset := now.Add(3 * time.Hour)
+	state.mu.Lock()
+	state.accounts = map[string]accountState{"a": {ID: "a", Windows: roomWindows(now)}}
+	state.mu.Unlock()
+	h := http.Header{}
+	h.Set("Anthropic-Ratelimit-Unified-5h-Utilization", "1.0")
+	h.Set("Anthropic-Ratelimit-Unified-5h-Reset", strconv.FormatInt(reset.Unix(), 10))
+	markRateLimited("a", "m", windowsFromHeaders(h, now.Add(-time.Minute)), now.Add(-time.Minute))
+	checked := roomWindows(now)
+	checked[fiveHourWindow] = usageWindow{Utilization: 99, ResetsAt: reset.Add(time.Second)}
+	e := entry("a")
+	e.Unavailable = true
+	host := &fakeHost{entries: []pluginapi.HostAuthFileEntry{e}, usage: map[string]map[string]usageWindow{"a": checked}}
+	refreshWith(t, host)
+	if got := snapshotAccounts()["a"].Windows[fiveHourWindow].Utilization; got != 100 {
+		t.Fatalf("5-hour usage = %v; the refusal showed it full", got)
+	}
+	if len(host.resets) != 0 {
+		t.Fatalf("resets = %v; the cooldown from a full limit must stay", host.resets)
+	}
+}
+
+func TestStillFull(t *testing.T) {
+	now := time.Now()
+	reset := now.Add(2 * time.Hour)
+	full := usageWindow{Utilization: 100, ResetsAt: reset}
+	for _, c := range []struct {
+		name          string
+		prev, checked usageWindow
+		want          bool
+	}{
+		{"lagging check", full, usageWindow{Utilization: 99, ResetsAt: reset}, true},
+		{"early reset, same time", full, usageWindow{Utilization: 20, ResetsAt: reset}, false},
+		{"new cycle", full, usageWindow{Utilization: 99, ResetsAt: reset.Add(5 * time.Hour)}, false},
+		{"no reset time", full, usageWindow{Utilization: 99}, false},
+		{"reset passed", usageWindow{Utilization: 100, ResetsAt: now.Add(-time.Minute)}, usageWindow{Utilization: 99, ResetsAt: now.Add(-time.Minute)}, false},
+		{"was not full", usageWindow{Utilization: 97, ResetsAt: reset}, usageWindow{Utilization: 96, ResetsAt: reset}, false},
+	} {
+		if got := stillFull(c.prev, c.checked, now); got != c.want {
+			t.Errorf("%s: stillFull = %v, want %v", c.name, got, c.want)
+		}
 	}
 }

@@ -152,10 +152,14 @@ var limitWindows = []string{allModelsWindow, fiveHourWindow}
 // mergeChecked combines the readings of a usage check (checked) with what was known before
 // (prev). The check is the authority: a window it no longer reports is dropped, and its reset
 // time is taken as given, even when empty. Only a reading taken by a served request after
-// since (the start of the check) wins over it. It never mutates its inputs.
+// since (the start of the check) wins over it. One exception: a limit already seen full stays
+// full for the rest of its cycle (see stillFull). It never mutates its inputs.
 func mergeChecked(prev, checked map[string]usageWindow, since time.Time) map[string]usageWindow {
 	out := make(map[string]usageWindow, len(checked))
 	for k, v := range checked {
+		if p, ok := prev[k]; ok && stillFull(p, v, since) {
+			v.Utilization = p.Utilization
+		}
 		out[k] = v
 	}
 	for k, v := range prev {
@@ -168,6 +172,27 @@ func mergeChecked(prev, checked map[string]usageWindow, since time.Time) map[str
 		out[k] = v
 	}
 	return out
+}
+
+// fullMargin is how far below 100 percent a usage check may read and still be taken as
+// lagging behind a limit already seen full, rather than as a reset.
+const fullMargin = 2
+
+// stillFull reports whether a check reading (checked) understates a limit an earlier reading
+// (prev) showed full in the same cycle. Usage within a cycle only grows, but the usage check
+// can lag or round down: a request refused at 100 percent is followed by a check saying 99.
+// Taking that 99 would show a full account as having room and lift the cooldown the refusal
+// caused, so the account is offered, refused and paused again until the limit resets. Only
+// a check within fullMargin of full is overruled: an early reset drops the usage well below
+// that, or starts a new cycle with a new reset time, so it still comes through.
+func stillFull(prev, checked usageWindow, now time.Time) bool {
+	if prev.Utilization < 100 || checked.Utilization >= prev.Utilization || checked.Utilization < 100-fullMargin {
+		return false
+	}
+	if prev.ResetsAt.IsZero() || checked.ResetsAt.IsZero() || !prev.ResetsAt.After(now) {
+		return false
+	}
+	return math.Abs(prev.ResetsAt.Sub(checked.ResetsAt).Seconds()) < cycleMatch.Seconds()
 }
 
 // mergeWindows returns a new map holding, for each window, whichever reading is newer.
