@@ -20,7 +20,7 @@ import (
 const (
 	pluginName    = "claude-use-it-or-lose-it"
 	pluginTitle   = "Use It or Lose It"
-	pluginVersion = "1.4.0"
+	pluginVersion = "1.4.1"
 	resourcePath  = "/status"
 	// dataPath is the management route that serves the page with account data. Unlike the
 	// resource address, which anyone who can reach the proxy may open, it needs the
