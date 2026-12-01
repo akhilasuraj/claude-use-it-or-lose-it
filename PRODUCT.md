@@ -33,7 +33,8 @@ The only routing rule is "soonest weekly reset first", driven by live usage from
 - Usage comes from rate-limit headers on every response, plus a timed check of `https://api.anthropic.com/api/oauth/usage` (undocumented; may change).
 - A refusal at a full limit keeps that limit at 100% until it resets; cooldowns are cleared only when a full limit was reset early.
 - API value is an estimate: cache writes priced at the 5-minute rate, fast mode and batch discounts not detected, only requests through this proxy counted.
-- Files on disk: `history.json`, `api-cost.json`, `instance.json` in the user config folder.
+- Files on disk: `history.json`, `api-cost.json`, `instance.json` (and `phone.json` with phone access on) in the user config folder.
+- Phone access (off by default): the plugin's own web server on port 8318 serves a read-only phone page on the local network, opened from a QR code on the status page and guarded by a replaceable phone token, never the management key.
 - Terms used in the UI: In use, Next, Standby, Paused, Limit reached, No data yet, Renewing login, Check failed, Login expired; "weekly limit", "5-hour limit", "API value".
 
 ## Brand Commitments
@@ -55,5 +56,5 @@ The only routing rule is "soonest weekly reset first", driven by live usage from
 1. Use quota before it's lost, without making the user choose accounts.
 2. Never get in the proxy's way: when data is missing or uncertain, fall back to the proxy's normal routing.
 3. Show the truth, including limits: real numbers, clear reasons for each state, estimates labelled as estimates.
-4. Privacy first: no telemetry, no outside calls except Anthropic's usage endpoint with each account's own token, account data only with the management key.
+4. Privacy first: no telemetry, no outside calls except Anthropic's usage endpoint with each account's own token, account data only with the management key or, on the phone page, the phone token.
 5. Never show real account e-mails publicly; all public screenshots and examples use demo data.

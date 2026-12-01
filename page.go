@@ -283,7 +283,7 @@ var pageStyles = strings.Replace(pageCSS, "/*DARK*/",
 	"@media (prefers-color-scheme:dark){:root:not([data-theme]){"+darkTokens+"}}\n"+
 		":root[data-theme=\"dark\"]{color-scheme:dark;"+darkTokens+"}\n"+
 		":root[data-theme=\"light\"]{color-scheme:light}\n"+
-		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS
+		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS + phoneSectionCSS + firewallCSS
 
 // themeJS runs in <head> before first paint so the page never flashes the wrong theme.
 // The page is served from the panel's origin, so it can read the panel's <html data-theme>
@@ -377,6 +377,9 @@ async function pull(query){
 }
 document.addEventListener('click',e=>{
   const a=e.target.closest('a.refresh');if(a){e.preventDefault();pull('?action=refresh');return;}
+  if(e.target.closest('a.allow-firewall')){e.preventDefault();pull('?action=allow-firewall');return;}
+  if(e.target.closest('a.new-phone-link')){e.preventDefault();
+    if(confirm('Make a new phone link? Phones with the current link stop working until they scan the new QR code.'))pull('?action=new-phone-link');return;}
   if(e.target.closest('#update-check')){checkUpdate(true);return;}
   // Inside the panel, open its page by route so it works wherever the panel is served from.
   const p=e.target.closest('a[data-panel]');
@@ -490,6 +493,19 @@ func timeTag(t time.Time, attr, text string) string {
 }
 
 func renderPage(notice string, now time.Time) []byte {
+	var app bytes.Buffer
+	reload := renderApp(&app, notice, now, false)
+	var b bytes.Buffer
+	pageStart(&b, reload)
+	b.Write(app.Bytes())
+	pageEnd(&b)
+	return b.Bytes()
+}
+
+// renderApp writes the content of #app and returns how many seconds the page waits before it
+// updates. phone is the read-only phone view: it leaves out what only works on the PC (the
+// refresh and info buttons, panel links, the weekly charts and the phone section itself).
+func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 	cfg := loadedConfig()
 	accounts := snapshotAccounts()
 
@@ -530,12 +546,9 @@ func renderPage(notice string, now time.Time) []byte {
 	}
 
 	reload := 60
-	if running || notice != "" {
+	if running || notice != "" || firewall.isAsking() {
 		reload = 4
 	}
-
-	var b bytes.Buffer
-	pageStart(&b, reload)
 
 	// Sticky header.
 	b.WriteString(`<header class="bar"><div class="bar-inner"><div class="brand"><span class="logo" aria-hidden="true"></span><div><h1>` + pluginTitle + `</h1><div class="sub">`)
@@ -545,25 +558,30 @@ func renderPage(notice string, now time.Time) []byte {
 	case lastRun.IsZero():
 		b.WriteString(`First check pending`)
 	default:
-		fmt.Fprintf(&b, `Updated %s`, agoTag(lastRun, now))
+		fmt.Fprintf(b, `Updated %s`, agoTag(lastRun, now))
 		if !nextRun.IsZero() && nextRun.After(now) {
-			fmt.Fprintf(&b, ` · next %s`, inTag(nextRun, now))
+			fmt.Fprintf(b, ` · next %s`, inTag(nextRun, now))
 		}
 	}
-	fmt.Fprintf(&b, ` · every %s, plus live updates from responses</div></div></div>`, humanDuration(cfg.interval()))
-	b.WriteString(`<div class="actions"><button type="button" id="info" class="btn ghost icon" popovertarget="about" aria-label="How it works">` + infoIcon + `</button>`)
-	b.WriteString(`<a id="refresh" class="btn refresh" href="status?action=refresh"><span class="dot" aria-hidden="true"></span>Refresh now</a></div>`)
+	fmt.Fprintf(b, ` · every %s, plus live updates from responses</div></div></div>`, humanDuration(cfg.interval()))
+	if !phone {
+		b.WriteString(`<div class="actions"><button type="button" id="info" class="btn ghost icon" popovertarget="about" aria-label="How it works">` + infoIcon + `</button>`)
+		b.WriteString(`<a id="refresh" class="btn refresh" href="status?action=refresh"><span class="dot" aria-hidden="true"></span>Refresh now</a></div>`)
+	}
 	b.WriteString(`</div></header>`)
 
 	if notice != "" {
-		fmt.Fprintf(&b, `<p class="notice">%s</p>`, html.EscapeString(notice))
+		fmt.Fprintf(b, `<p class="notice">%s</p>`, html.EscapeString(notice))
 	}
 	if lastErr != "" {
-		fmt.Fprintf(&b, `<p class="notice bad">%s<span>Last check failed: %s</span></p>`, alertIcon, html.EscapeString(lastErr))
+		fmt.Fprintf(b, `<p class="notice bad">%s<span>Last check failed: %s</span></p>`, alertIcon, html.EscapeString(lastErr))
 	}
 	for _, rc := range ranked {
-		if acc := accounts[rc.id]; acc.LoginExpired {
-			fmt.Fprintf(&b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
+		if acc := accounts[rc.id]; acc.LoginExpired && phone {
+			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> Log in again in the management panel on your PC to keep using it.</span></section>`,
+				alertIcon, html.EscapeString(acc.displayName()))
+		} else if acc.LoginExpired {
+			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
 				alertIcon, html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
 		}
 	}
@@ -577,7 +595,7 @@ func renderPage(notice string, now time.Time) []byte {
 		if !ok {
 			continue
 		}
-		fmt.Fprintf(&b, `<p class="notice unused">%s<span><b>%s:</b> %s, and it resets %s.</span></p>`,
+		fmt.Fprintf(b, `<p class="notice unused">%s<span><b>%s:</b> %s, and it resets %s.</span></p>`,
 			hourglassIcon, html.EscapeString(acc.displayName()), unusedAmount(left, projected), inTag(acc.Windows[allModelsWindow].ResetsAt, now))
 	}
 	if cfg.Shadow {
@@ -595,18 +613,18 @@ func renderPage(notice string, now time.Time) []byte {
 		if cfg.Shadow {
 			status = "Would pick"
 		}
-		fmt.Fprintf(&b, `<div><div class="hero-title"><h2 id="inuse-title">%s</h2><span class="pill ok">%s</span></div>`, html.EscapeString(acc.displayName()), status)
-		fmt.Fprintf(&b, `<p>Weekly limit resets %s · %s</p>`,
+		fmt.Fprintf(b, `<div><div class="hero-title"><h2 id="inuse-title">%s</h2><span class="pill ok">%s</span></div>`, html.EscapeString(acc.displayName()), status)
+		fmt.Fprintf(b, `<p>Weekly limit resets %s · %s</p>`,
 			inTag(weekly.ResetsAt, now),
 			dateTag(weekly.ResetsAt))
 		b.WriteString(`<div class="chips">`)
-		fmt.Fprintf(&b, `<span class="chip">Weekly %s used</span>`, shownPct(weekly.Utilization))
+		fmt.Fprintf(b, `<span class="chip">Weekly %s used</span>`, shownPct(weekly.Utilization))
 		if fh, ok := acc.Windows[fiveHourWindow]; ok {
-			fmt.Fprintf(&b, `<span class="chip">5-hour %s used</span>`, shownPct(fh.Utilization))
+			fmt.Fprintf(b, `<span class="chip">5-hour %s used</span>`, shownPct(fh.Utilization))
 		}
 		left, projected, unused := unusedSoon(acc, paces[top.id], now)
 		if headline, _ := paceSummary(paces[top.id], now); headline != "" && !unused {
-			fmt.Fprintf(&b, `<span class="chip">%s</span>`, html.EscapeString(headline))
+			fmt.Fprintf(b, `<span class="chip">%s</span>`, html.EscapeString(headline))
 		}
 		b.WriteString(`</div>`)
 		if unused {
@@ -615,7 +633,7 @@ func renderPage(notice string, now time.Time) []byte {
 				first = "This plugin would send requests to it first."
 			}
 			amount := unusedAmount(left, projected)
-			fmt.Fprintf(&b, `<p class="hero-warn">%s<span>%s. %s</span></p>`, hourglassIcon, strings.ToUpper(amount[:1])+amount[1:], first)
+			fmt.Fprintf(b, `<p class="hero-warn">%s<span>%s. %s</span></p>`, hourglassIcon, strings.ToUpper(amount[:1])+amount[1:], first)
 		}
 		b.WriteString(`</div>`)
 	} else {
@@ -631,7 +649,7 @@ func renderPage(notice string, now time.Time) []byte {
 		case waitLoginExpired:
 			title, text = "Login expired", "Every available account needs a new login. Until then requests use the normal routing strategy."
 		}
-		fmt.Fprintf(&b, `<div><div class="hero-title"><h2 id="inuse-title">%s</h2><span class="pill idle">Waiting</span></div><p>%s</p></div>`, title, text)
+		fmt.Fprintf(b, `<div><div class="hero-title"><h2 id="inuse-title">%s</h2><span class="pill idle">Waiting</span></div><p>%s</p></div>`, title, text)
 	}
 	b.WriteString(`</section></div>`)
 
@@ -642,7 +660,7 @@ func renderPage(notice string, now time.Time) []byte {
 	if cfg.Shadow {
 		picksHead = "Would pick"
 	}
-	fmt.Fprintf(&b, `<thead><tr><th scope="col">Account</th><th scope="col">Weekly reset</th><th scope="col">Weekly used</th><th scope="col">5-hour used</th><th scope="col">%s</th><th scope="col">Status</th></tr></thead><tbody>`, picksHead)
+	fmt.Fprintf(b, `<thead><tr><th scope="col">Account</th><th scope="col">Weekly reset</th><th scope="col">Weekly used</th><th scope="col">5-hour used</th><th scope="col">%s</th><th scope="col">Status</th></tr></thead><tbody>`, picksHead)
 	if len(ranked) == 0 {
 		b.WriteString(`<tr style="--i:0"><th scope="row" colspan="6">No enabled Claude accounts found yet.</th></tr>`)
 	}
@@ -653,13 +671,13 @@ func renderPage(notice string, now time.Time) []byte {
 		if i == inUse && !rc.exhausted {
 			cls = ` class="is-inuse"`
 		}
-		fmt.Fprintf(&b, `<tr%s style="--i:%d">`, cls, i)
-		fmt.Fprintf(&b, `<th scope="row"><span class="acct"><span class="rank"><span class="sr-only">Rank </span>%d</span><span><span class="name">%s</span><span class="meta">priority %d</span></span></span></th>`,
+		fmt.Fprintf(b, `<tr%s style="--i:%d">`, cls, i)
+		fmt.Fprintf(b, `<th scope="row"><span class="acct"><span class="rank"><span class="sr-only">Rank </span>%d</span><span><span class="name">%s</span><span class="meta">priority %d</span></span></span></th>`,
 			i+1, breakableLabel(label), acc.Priority)
 
 		weekly, hasWeekly := acc.Windows[allModelsWindow]
 		if hasWeekly && !weekly.ResetsAt.IsZero() {
-			fmt.Fprintf(&b, `<td data-label="Weekly reset"><span><span class="pct">%s</span><span class="meta">%s</span></span></td>`,
+			fmt.Fprintf(b, `<td data-label="Weekly reset"><span><span class="pct">%s</span><span class="meta">%s</span></span></td>`,
 				inTag(weekly.ResetsAt, now),
 				dateTag(weekly.ResetsAt))
 		} else {
@@ -667,7 +685,7 @@ func renderPage(notice string, now time.Time) []byte {
 		}
 
 		if hasWeekly {
-			fmt.Fprintf(&b, `<td data-label="Weekly used"><span class="gauge">%s<span class="pct">%s</span></span></td>`, bubbleHTML(weekly.Utilization, 0), shownPct(weekly.Utilization))
+			fmt.Fprintf(b, `<td data-label="Weekly used"><span class="gauge">%s<span class="pct">%s</span></span></td>`, bubbleHTML(weekly.Utilization, 0), shownPct(weekly.Utilization))
 		} else {
 			b.WriteString(`<td data-label="Weekly used"><span class="meta">–</span></td>`)
 		}
@@ -677,7 +695,7 @@ func renderPage(notice string, now time.Time) []byte {
 			if fh.ResetsAt.After(now) {
 				reset = `<span class="meta">resets ` + inTag(fh.ResetsAt, now) + `</span>`
 			}
-			fmt.Fprintf(&b, `<td data-label="5-hour used"><span><span class="pct">%s</span><progress class="%s" max="100" value="%.0f" aria-label="5-hour usage, %s"></progress>%s</span></td>`,
+			fmt.Fprintf(b, `<td data-label="5-hour used"><span><span class="pct">%s</span><progress class="%s" max="100" value="%.0f" aria-label="5-hour usage, %s"></progress>%s</span></td>`,
 				shownPct(fh.Utilization), toneClass(fh.Utilization), math.Max(0, math.Min(100, fh.Utilization)), html.EscapeString(label), reset)
 		} else {
 			b.WriteString(`<td data-label="5-hour used"><span class="meta">–</span></td>`)
@@ -687,11 +705,11 @@ func renderPage(notice string, now time.Time) []byte {
 		if rc.id == lastPickID && !lastPickAt.IsZero() {
 			pickNote = `<span class="meta">last ` + agoTag(lastPickAt, now) + `</span>`
 		}
-		fmt.Fprintf(&b, `<td data-label="%s"><span><span class="num">%d</span><span class="meta">%d sent</span>%s</span></td>`, picksHead, counts[rc.id], served[rc.id], pickNote)
+		fmt.Fprintf(b, `<td data-label="%s"><span><span class="num">%d</span><span class="meta">%d sent</span>%s</span></td>`, picksHead, counts[rc.id], served[rc.id], pickNote)
 
 		// Just the status word; any detail is in its tooltip.
 		pill := func(class, label, tip string) {
-			fmt.Fprintf(&b, `<span class="pill %s" title="%s">%s</span>`, class, html.EscapeString(tip), label)
+			fmt.Fprintf(b, `<span class="pill %s" title="%s">%s</span>`, class, html.EscapeString(tip), label)
 		}
 		b.WriteString(`<td data-label="Status"><span>`)
 		switch {
@@ -726,7 +744,7 @@ func renderPage(notice string, now time.Time) []byte {
 	}
 	b.WriteString(`</tbody></table></div>`)
 
-	renderCosts(&b, now)
+	renderCosts(b, now)
 
 	// Weekly usage charts, in pick order.
 	var charts strings.Builder
@@ -745,14 +763,16 @@ func renderPage(notice string, now time.Time) []byte {
 			breakableLabel(label), html.EscapeString(headline), dateTag(w.ResetsAt), html.EscapeString(detail),
 			renderChart(chartInput{Label: label, Window: w, Points: cyclePoints[rc.id], Pace: paces[rc.id], Now: now}))
 	}
-	if charts.Len() > 0 {
+	if charts.Len() > 0 && !phone {
 		b.WriteString(`<section class="weeks" aria-labelledby="weeks-title"><h2 id="weeks-title">This week</h2>`)
 		b.WriteString(`<p>Solid line: measured usage. Dashed line: the same pace continued to the reset. The pink bracket is what would be left unused.</p>`)
 		b.WriteString(`<div class="charts">` + charts.String() + `</div></section>`)
 	}
 
-	pageEnd(&b)
-	return b.Bytes()
+	if !phone {
+		renderPhoneSection(b, cfg)
+	}
+	return reload
 }
 
 // pageStart writes the head and everything before #app's content. The page script swaps

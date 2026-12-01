@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +79,35 @@ func TestWritePreview(t *testing.T) {
 	costs.mu.Unlock()
 	if os.Getenv("UIOL_SHADOW") != "" {
 		currentConfig.Store(pluginConfig{Shadow: true})
+	}
+	if os.Getenv("UIOL_PHONE") != "" {
+		// The phone section with a demo address, and the phone page as the phone shows it.
+		currentConfig.Store(pluginConfig{PhoneAccess: true, HistoryDir: t.TempDir()})
+		lanAddresses = func() []string { return []string{"192.168.1.23"} }
+		phoneSrv.mu.Lock()
+		phoneSrv.listening, phoneSrv.port = true, defaultPhonePort
+		phoneSrv.mu.Unlock()
+		t.Cleanup(func() {
+			lanAddresses = findLANAddresses
+			phoneSrv.mu.Lock()
+			phoneSrv.listening, phoneSrv.port = false, 0
+			phoneSrv.mu.Unlock()
+		})
+		if os.Getenv("UIOL_FW") != "" {
+			firewall.mu.Lock()
+			firewall.state, firewall.ip, firewall.port, firewall.at = fwMissing, "192.168.1.23", defaultPhonePort, now
+			firewall.mu.Unlock()
+		}
+		var app bytes.Buffer
+		app.WriteString(`<main id="app">`)
+		renderApp(&app, "", now, true)
+		app.WriteString(`</main>`)
+		shell := string(renderPhoneShell())
+		start := strings.Index(shell, `<main id="app">`)
+		phonePage := shell[:start] + app.String() + `</body></html>`
+		if err := os.WriteFile(strings.TrimSuffix(out, ".html")+"-phone.html", []byte(phonePage), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(out, renderPage("", now), 0o644); err != nil {
 		t.Fatal(err)

@@ -36,7 +36,7 @@
   "description": "A CLIProxyAPI plugin that sends each request to the Claude account whose weekly limit resets soonest, so quota that is about to reset gets used instead of wasted.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "1.3.4",
+  "softwareVersion": "1.4.0",
   "url": "https://akhilasuraj.github.io/claude-use-it-or-lose-it/",
   "downloadUrl": "https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest",
   "codeRepository": "https://github.com/akhilasuraj/claude-use-it-or-lose-it",
@@ -415,7 +415,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
             <a class="btn ghost" href="https://github.com/akhilasuraj/claude-use-it-or-lose-it">View on GitHub</a>
           </div>
           <ul class="chips" aria-label="Release details">
-            <li class="chip">Version 1.3.4</li>
+            <li class="chip">Version 1.4.0</li>
             <li class="chip">In the official plugin store</li>
             <li class="chip">Free, MIT license</li>
             <li class="chip">Windows, macOS, Linux</li>
@@ -485,6 +485,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <article class="card glass"><span class="bubble" style="--fill:48%" aria-hidden="true"></span><h3>Status page</h3><p>Inside the CLIProxyAPI management panel: pick order, burn pace, a warning when quota is about to go unused, and a link to log in again when a login expires.</p></article>
         <article class="card glass"><span class="bubble tone-warm" style="--fill:70%" aria-hidden="true"></span><h3>15 days of history</h3><p>Weekly usage charts for each account, plus a warning when an account's login has expired.</p></article>
         <article class="card glass"><span class="bubble tone-hot" style="--fill:80%" aria-hidden="true"></span><h3>API value</h3><p>What your subscription usage would have cost at Claude API prices, over the last 7 or 30 days, per account and per model.</p></article>
+        <article class="card glass"><span class="bubble tone-warm" style="--fill:40%" aria-hidden="true"></span><h3>On your phone</h3><p>Scan a QR code on the status page to check your stats on a phone on the same network. Off by default.</p></article>
         <article class="card glass"><span class="bubble" style="--fill:25%" aria-hidden="true"></span><h3>Watch-only mode</h3><p>See which account it would pick without changing how requests are routed.</p></article>
         <article class="card glass"><span class="bubble" style="--fill:60%" aria-hidden="true"></span><h3>Safe fallback</h3><p>With no usage data, CLIProxyAPI routes requests the way it normally does.</p></article>
       </div>
@@ -532,7 +533,9 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
       "Check usage every (minutes)": 30
       "Move full accounts to the bottom": true
       "Watch only, do not change routing": false
-      "Folder for usage history": ""</code></pre>
+      "Folder for usage history": ""
+      "Phone access on your network": false
+      "Phone access port": 8318</code></pre>
           </div>
           <p>To install by hand instead of from the store, download the zip from the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it/releases/latest">latest release</a> and follow the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it#by-hand">README</a>.</p>
         </div>
@@ -549,6 +552,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
           <li>It uses the OAuth token CLIProxyAPI already has for each account. You do not enter any new credentials.</li>
           <li>No telemetry. Usage history and API value tallies stay on your machine. Only token counts are kept, never what you send.</li>
           <li>The status page shows account data only with your management key. Anyone else who can reach the proxy sees an empty page.</li>
+          <li>Phone access is off by default. When you turn it on, the phone page works only on your local network and only with the private code in the QR code.</li>
           <li>The source code is public on <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it">GitHub</a>.</li>
         </ul>
       </div>
@@ -598,6 +602,10 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <details class="glass">
           <summary>Is it free?</summary>
           <p>Yes. It is open source under the MIT license.</p>
+        </details>
+        <details class="glass">
+          <summary>Can I see my stats on my phone?</summary>
+          <p>Yes, on the same network as the PC. Turn on <strong>Phone access on your network</strong> in the plugin settings, then scan the QR code at the bottom of the status page. The phone page updates every minute and can be added to your home screen. It runs on its own port (8318). If Windows Firewall stands in the way, the status page shows an <strong>Allow in Windows Firewall</strong> button. More in the <a href="https://github.com/akhilasuraj/claude-use-it-or-lose-it#on-your-phone">README</a>.</p>
         </details>
       </div>
     </div>

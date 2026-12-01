@@ -125,6 +125,7 @@ func cliproxyPluginFree(ptr unsafe.Pointer, _ C.size_t) {
 
 //export cliproxyPluginShutdown
 func cliproxyPluginShutdown() {
+	stopPhoneServer()
 	stopRefresher()
 	history.save()
 	costs.save()

@@ -79,6 +79,8 @@ plugins:
       "Move full accounts to the bottom": true
       "Watch only, do not change routing": false
       "Folder for usage history": ""
+      "Phone access on your network": false
+      "Phone access port": 8318
 ```
 
 Every setting is optional. You can also change them on the Plugins page of the management panel. The setting names are long because the panel shows them as labels.
@@ -91,6 +93,8 @@ Every setting is optional. You can also change them on the Plugins page of the m
 | `Move full accounts to the bottom` | on or off | `true` | Accounts at 100% of their 5-hour or weekly limit are tried last. |
 | `Watch only, do not change routing` | on or off | `false` | The plugin works out its pick and shows it on the status page, but requests keep using the normal routing. |
 | `Folder for usage history` | path | empty | Where `history.json` and `api-cost.json` are kept. If empty, a `claude-use-it-or-lose-it` folder in your user config folder is used (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux). In Docker, point it at a mounted volume. |
+| `Phone access on your network` | on or off | `false` | Serves a read-only stats page for phones on the same network as this PC, on its own port. See [On your phone](#on-your-phone). |
+| `Phone access port` | integer, 1024 to 65535 | `8318` | The port of the phone page. |
 
 The weekly limit used is the one that applies across all models. Claude plans no longer have separate Opus or Sonnet weekly limits. The Fable limit on Max and Ultra plans is a share of the all-models weekly limit, not extra quota, and the plugin doesn't track it separately. Versions before 1.1.0 had a `Weekly limit to order by` setting. If your `config.yaml` still has it, it's ignored.
 
@@ -126,6 +130,29 @@ Each finished request reports its model and token counts: input, output (thinkin
 - A model the plugin has no price for is listed with its token count and left out of the total. A later version adds its price, and the tokens already counted are then priced too.
 - Failed requests aren't counted. Tallies older than 31 days are removed.
 
+## On your phone
+
+You can check your stats on a phone on the same network (the same Wi-Fi, for example) as the PC that runs CLIProxyAPI:
+
+1. On the Plugins page, under **Installed**, choose **Edit config** for this plugin, turn on **Phone access on your network** and save.
+2. At the bottom of the status page, **On your phone** now shows a QR code. Scan it with your phone's camera.
+
+The phone page shows the account in use with its reset times, the warnings, the pick order and the API value. It updates every minute while it's open, and you can add it to your home screen; after that you don't need the QR code again. Away from your network it shows the last stats it loaded, and when they're from.
+
+How it works and what it exposes:
+
+- **Its own port.** The plugin starts a small web server on port 8318 that serves only the phone page. CLIProxyAPI's own settings don't change: its API and management panel stay reachable only as you've configured them.
+- **A phone link, not your management key.** The QR code holds a link with a random code. Only the status page shows it, and the status page needs your management key. Without the code the phone page shows nothing. **New phone link** replaces the code, and phones with the old link stop working until they scan the new one.
+- **Local network only, no encryption.** The page uses plain HTTP, like most devices on a home network. Anyone on the same network could read the stats as they travel, so on a shared or office network, think about whether that's fine. Nothing is reachable from outside your network unless you forward the port on your router, which you shouldn't do.
+- **Firewall.** Other devices must be allowed to reach the port. Usually there's nothing to do: the phone page runs inside CLIProxyAPI, so if Windows already allowed CLIProxyAPI on the network, the phone page is allowed too. Otherwise Windows asks the first time; click **Allow**. If Windows Firewall would still block it, the status page says so and shows an **Allow in Windows Firewall** button. Click it, then click **Yes** when Windows asks for permission. The rule it adds lets only devices on your local network reach the port. Prefer to do it yourself? In an administrator PowerShell:
+
+  ```powershell
+  New-NetFirewallRule -DisplayName "Use It or Lose It phone page" -Direction Inbound -Protocol TCP -LocalPort 8318 -RemoteAddress LocalSubnet -Action Allow
+  ```
+
+  On macOS, allow incoming connections for CLIProxyAPI if asked. Desktop Linux usually needs nothing; with ufw, run `sudo ufw allow 8318/tcp`. In Docker, also publish the port (`-p 8318:8318`).
+- **The PC's address can change** when your router hands out a new one. Then scan the QR code again; the status page always shows the current address.
+
 ## Expired logins
 
 If an account's usage can't be read, the plugin keeps ordering it by its last readings, so a failed check doesn't reorder anything. It retries every 2 minutes, up to 8 times in a row, then goes back to the normal interval. The status page shows **Check failed** once the same failure happens twice in a row. An account is shown as **Login expired** only when:
@@ -158,9 +185,9 @@ The plugin uses these CLIProxyAPI host calls:
 | `host.routing.reset_cooldown` | Clears the cooldown on an account whose full limit was reset early. |
 | `host.log` | Writes its own lines to the CLIProxyAPI log. |
 
-**Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else. The status page also asks your own CLIProxyAPI's plugin store list (with the management key you already use) whether a newer version exists; **Check for updates** makes CLIProxyAPI look up the latest releases on GitHub, as its Store page does.
+**Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else. With phone access on, the plugin also accepts connections on its phone port (8318) from your local network; see [On your phone](#on-your-phone). The status page also asks your own CLIProxyAPI's plugin store list (with the management key you already use) whether a newer version exists; **Check for updates** makes CLIProxyAPI look up the latest releases on GitHub, as its Store page does.
 
-**Disk:** it writes three files. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed. `instance.json` holds the process ID, version and a random ID of the plugin copy that's running (see the update note above).
+**Disk:** it writes three files, four with phone access on. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed. `instance.json` holds the process ID, version and a random ID of the plugin copy that's running (see the update note above). `phone.json` holds the code in the phone link.
 
 ## Compatibility
 
