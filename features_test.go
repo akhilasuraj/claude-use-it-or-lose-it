@@ -941,3 +941,67 @@ func TestRegistersTheDataRoute(t *testing.T) {
 		t.Fatalf("registration = %s", raw)
 	}
 }
+
+func TestStatusPageIsSplitIntoTabs(t *testing.T) {
+	phoneFixture(t)
+	now := time.Now()
+	handleUsage(usageRecord("a", "claude-opus-4-8", now, pluginapi.UsageDetail{InputTokens: 100, OutputTokens: 200}))
+	page := string(renderPage("", now))
+	section := func(id string) string {
+		start := strings.Index(page, `id="`+id+`"`)
+		if start < 0 {
+			t.Fatalf("no %s", id)
+		}
+		end := strings.Index(page[start:], "<!-- /"+id+" -->")
+		if end < 0 {
+			t.Fatalf("%s is not closed", id)
+		}
+		return page[start : start+end]
+	}
+	for _, tab := range []string{"tab-overview", "tab-this-week", "tab-phone", "tab-about"} {
+		if !strings.Contains(page, `id="`+tab+`" role="tab"`) {
+			t.Errorf("missing %s", tab)
+		}
+	}
+	overview := section("view-overview")
+	for _, want := range []string{`class="hero"`, `<table`, "API value", `class="more cost-more"`, "Show per account (1)"} {
+		if !strings.Contains(overview, want) {
+			t.Errorf("overview lacks %q", want)
+		}
+	}
+	if !strings.Contains(section("view-this-week"), `class="weeks"`) {
+		t.Error("the charts belong to This week")
+	}
+	if !strings.Contains(section("view-phone"), `id="phone"`) {
+		t.Error("the QR section belongs to Phone")
+	}
+	about := section("view-about")
+	for _, want := range []string{`<details class="topic"`, "How it picks", `id="update-check"`, `id="motion"`} {
+		if !strings.Contains(about, want) {
+			t.Errorf("about lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "popovertarget") {
+		t.Error("the info popover is gone")
+	}
+	// Only Overview shows before the script picks the remembered tab.
+	for _, id := range []string{"view-this-week", "view-phone", "view-about"} {
+		if !strings.Contains(section(id), " hidden") {
+			t.Errorf("%s is not hidden at first", id)
+		}
+	}
+
+	phone := phoneGet(t, "/data", phoneTokens.current(loadedConfig().phonePath())).Body.String()
+	if strings.Contains(phone, `role="tab"`) || !strings.Contains(phone, "Show per account (1)") {
+		t.Error("the phone view has no tabs but keeps the per-account disclosure")
+	}
+}
+
+func TestWeekTabExplainsWhenThereAreNoCharts(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	page := string(renderPage("", time.Now()))
+	if !strings.Contains(page, "No weekly usage to chart yet") {
+		t.Fatal("an empty This week tab must say why")
+	}
+}

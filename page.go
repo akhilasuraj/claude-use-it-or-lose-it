@@ -99,7 +99,7 @@ html[data-busy] .btn.refresh .dot{animation:pulse 1s ease-in-out infinite altern
 .notice a{color:inherit;font-weight:600;text-underline-offset:2px}
 .keyform{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .keyform input{flex:1 1 220px;min-width:0;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass-strong);color:var(--ink);font:inherit}
-.about code{font-size:12px;overflow-wrap:anywhere}
+.about-view code{font-size:12px;overflow-wrap:anywhere}
 
 /* ---- hero bubble ---- */
 .hero{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;margin:18px 0;padding:20px;border-radius:32px;
@@ -222,21 +222,32 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
   tbody td:nth-child(4),tbody td:nth-child(5){border-top:0;padding-top:0}
 }
 
-/* ---- info popover ---- */
-.btn.icon{width:40px;padding:0;justify-content:center}
-.btn.icon svg{width:20px;height:20px}
-#info{anchor-name:--info}
-.about{width:min(380px,calc(100vw - 32px));padding:16px 18px;border-radius:24px;border:1px solid var(--line);
-  background:var(--glass-strong);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
-  color:var(--muted);font-size:13px;box-shadow:0 18px 40px -16px var(--shadow)}
-.about h2{margin:0 0 6px;font-size:14px;color:var(--ink)}
-.about p{margin:6px 0 0}
-.about b{color:var(--ink)}
-/* Tether below the button where anchor positioning exists; otherwise keep the default centred popover. */
-@supports (position-area:block-end){
-  .about{position-anchor:--info;inset:auto;margin:8px 8px 0;position-area:block-end span-inline-start;
-    position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline}
-}
+/* ---- tabs ---- */
+.tabs{display:flex;gap:2px;width:max-content;max-width:100%;margin:18px 0 4px;padding:3px;overflow-x:auto;scrollbar-width:none;
+  border:1px solid var(--line);border-radius:999px;background:var(--glass)}
+.tabs button{flex:none;padding:7px 14px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{background:var(--lavender);color:#2b2540}
+.tabs button:focus-visible{outline-offset:-3px;border-radius:999px}
+.view[hidden]{display:none}
+.view>.weeks,.view>.phone{margin-top:18px}
+/* ---- about ---- */
+.about-view{max-width:1080px;margin:0 auto;padding:0 16px 40px}
+html[data-tab="about"] main{padding-bottom:0}
+.about-view section{margin-top:18px}
+.about-view h2{margin:0 6px 10px;font-size:20px;line-height:1.3;letter-spacing:-.01em}
+.topics{display:grid;gap:8px}
+.topic{border-radius:20px;background:var(--glass);border:1px solid var(--line)}
+.topic summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;list-style:none;font-weight:700;cursor:pointer;border-radius:20px}
+.topic summary::-webkit-details-marker{display:none}
+.topic .chev{flex:none;width:18px;height:18px;color:var(--muted)}
+.topic[open] .chev{rotate:90deg}
+.topic p{margin:0;padding:0 16px 14px;max-width:70ch;color:var(--muted);font-size:14px}
+.about-settings{padding:16px 18px;border-radius:24px;background:var(--glass);border:1px solid var(--line)}
+.about-settings h2{margin:0 0 4px}
+.about-settings .update-row{margin-top:4px}
+.about-settings>.meta{margin-top:12px;font-size:13px}
+.about-settings a{color:inherit;font-weight:600;text-underline-offset:2px}
 /* motion switch */
 .setting{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);color:var(--ink);font-weight:600;cursor:pointer}
 .setting .meta{font-weight:400}
@@ -247,9 +258,8 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
 .setting input:checked{background:var(--mint)}
 .setting input:checked::before{translate:18px 0}
 @media (prefers-reduced-motion:no-preference){
-  .about{transition:opacity .2s,translate .25s ease-out,display .25s allow-discrete,overlay .25s allow-discrete}
-  .about:not(:popover-open){opacity:0;translate:0 -6px}
-  @starting-style{.about:popover-open{opacity:0;translate:0 -6px}}
+  .chev{transition:rotate .2s ease-out}
+  .tabs button{transition:background-color .2s,color .2s}
 }
 `
 
@@ -297,15 +307,12 @@ const sync=()=>{const t=p.getAttribute('data-theme');root.dataset.theme=t==='dar
 sync();new MutationObserver(sync).observe(p,{attributes:true,attributeFilter:['data-theme']});})();
 `
 
-// infoIcon is an inline "i in a circle" glyph for the header's info button.
-const infoIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg>`
-
 // alertIcon and hourglassIcon lead the warning notices, so their meaning never rests on colour alone.
 const alertIcon = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/></svg>`
 const hourglassIcon = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3h11M6.5 21h11"/><path d="M7.5 3c0 5 9 6 9 9s-9 4-9 9M16.5 3c0 5-9 6-9 9s9 4 9 9"/></svg>`
 
 // pageJS updates the page in place instead of reloading: live countdowns, periodic refresh of
-// the content, an in-place "Refresh now", and the motion switch in the info popover.
+// the content, an in-place "Refresh now", the tabs, and the motion switch in the About tab.
 const pageJS = `
 (()=>{
 const root=document.documentElement;
@@ -366,7 +373,7 @@ async function pull(query){
     if(!r.ok)throw new Error('HTTP '+r.status);
     const doc=new DOMParser().parseFromString(await r.text(),'text/html');
     const next=doc.getElementById('app');const focusId=document.activeElement&&document.activeElement.id;
-    if(next){document.getElementById('app').replaceWith(next);applyPeriod();placeUpdateNote();if(window.bindCharts)window.bindCharts();}
+    if(next){document.getElementById('app').replaceWith(next);applyPeriod();applyMore();applyTab(currentTab(),false);placeUpdateNote();if(window.bindCharts)window.bindCharts();}
     if(!updateAsked){updateAsked=true;checkUpdate(false);}
     root.dataset.reload=doc.documentElement.dataset.reload||'60';
     const n=next&&next.querySelector('.notice');if(n&&live)live.textContent=n.textContent;
@@ -385,7 +392,37 @@ document.addEventListener('click',e=>{
   const p=e.target.closest('a[data-panel]');
   if(p&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){try{if(window.parent!==window){window.parent.location.hash=p.dataset.panel;e.preventDefault();}}catch{}}
 });
-// Motion switch lives in the info popover (outside #app), so it survives in-place refreshes.
+// Tabs. The server always renders Overview; the viewer's tab comes from the address (#this-week)
+// or from the last visit, and is put back after every update.
+const TABS=['overview','this-week','phone','about'],TAB='uiol-tab';
+function currentTab(){const h=location.hash.slice(1);if(TABS.includes(h))return h;
+  let v=null;try{v=localStorage.getItem(TAB);}catch{}return TABS.includes(v)?v:'overview';}
+function applyTab(name,focus){
+  const bar=document.querySelector('#app .tabs');
+  // No tab bar (the key form): keep About out of the way.
+  if(!bar){document.querySelectorAll('[data-view]').forEach(v=>v.hidden=true);delete root.dataset.tab;return;}
+  if(!TABS.includes(name))name='overview';
+  bar.querySelectorAll('[role="tab"]').forEach(t=>{const on=t.dataset.tab===name;
+    t.setAttribute('aria-selected',on);t.tabIndex=on?0:-1;if(on&&focus)t.focus();});
+  document.querySelectorAll('[data-view]').forEach(v=>v.hidden=v.dataset.view!==name);
+  root.dataset.tab=name;}
+function pickTab(name,focus){try{localStorage.setItem(TAB,name);}catch{}
+  history.replaceState(null,'',name==='overview'?location.pathname+location.search:'#'+name);applyTab(name,focus);}
+document.addEventListener('click',e=>{const t=e.target.closest('[role="tab"][data-tab]');if(t)pickTab(t.dataset.tab,false);});
+document.addEventListener('keydown',e=>{const t=e.target.closest('[role="tab"][data-tab]');if(!t)return;
+  const i=TABS.indexOf(t.dataset.tab);let j;
+  if(e.key==='ArrowRight')j=(i+1)%TABS.length;else if(e.key==='ArrowLeft')j=(i+TABS.length-1)%TABS.length;
+  else if(e.key==='Home')j=0;else if(e.key==='End')j=TABS.length-1;else return;
+  e.preventDefault();pickTab(TABS[j],true);});
+window.addEventListener('hashchange',()=>applyTab(currentTab(),false));
+// The per-account breakdown stays open or closed as the viewer left it.
+const MORE='uiol-cost-accounts';
+function applyMore(){let v=null;try{v=localStorage.getItem(MORE);}catch{}
+  document.querySelectorAll('details.cost-more').forEach(d=>d.open=v==='open');}
+document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('details.cost-more')){
+  const v=e.target.open?'open':'closed';try{if(localStorage.getItem(MORE)!==v)localStorage.setItem(MORE,v);}catch{}
+  document.querySelectorAll('details.cost-more').forEach(d=>{if(d.open!==e.target.open)d.open=e.target.open;});}},true);
+// Motion switch lives in the About view (outside #app), so it survives in-place refreshes.
 const sw=document.getElementById('motion');
 // The 'rs-motion' key predates the plugin's current name; renaming it would reset viewers' saved choice.
 try{if(localStorage.getItem('rs-motion')==='paused')root.dataset.motion='paused';}catch{}
@@ -565,7 +602,7 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 	}
 	fmt.Fprintf(b, ` · every %s, plus live updates from responses</div></div></div>`, humanDuration(cfg.interval()))
 	if !phone {
-		b.WriteString(`<div class="actions"><button type="button" id="info" class="btn ghost icon" popovertarget="about" aria-label="How it works">` + infoIcon + `</button>`)
+		b.WriteString(`<div class="actions">`)
 		b.WriteString(`<a id="refresh" class="btn refresh" href="status?action=refresh"><span class="dot" aria-hidden="true"></span>Refresh now</a></div>`)
 	}
 	b.WriteString(`</div></header>`)
@@ -584,6 +621,10 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
 				alertIcon, html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
 		}
+	}
+	if !phone {
+		renderTabs(b)
+		openView(b, "overview", false)
 	}
 	// Quota about to go unused. The account in use carries its warning in the hero instead.
 	for i, rc := range ranked {
@@ -745,6 +786,10 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 	b.WriteString(`</tbody></table></div>`)
 
 	renderCosts(b, now)
+	if phone {
+		return reload
+	}
+	closeView(b, "overview")
 
 	// Weekly usage charts, in pick order.
 	var charts strings.Builder
@@ -763,15 +808,20 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 			breakableLabel(label), html.EscapeString(headline), dateTag(w.ResetsAt), html.EscapeString(detail),
 			renderChart(chartInput{Label: label, Window: w, Points: cyclePoints[rc.id], Pace: paces[rc.id], Now: now}))
 	}
-	if charts.Len() > 0 && !phone {
-		b.WriteString(`<section class="weeks" aria-labelledby="weeks-title"><h2 id="weeks-title">This week</h2>`)
+	openView(b, "this-week", true)
+	b.WriteString(`<section class="weeks" aria-labelledby="weeks-title"><h2 id="weeks-title">This week</h2>`)
+	if charts.Len() > 0 {
 		b.WriteString(`<p>Solid line: measured usage. Dashed line: the same pace continued to the reset. The pink bracket is what would be left unused.</p>`)
-		b.WriteString(`<div class="charts">` + charts.String() + `</div></section>`)
+		b.WriteString(`<div class="charts">` + charts.String() + `</div>`)
+	} else {
+		b.WriteString(`<p>No weekly usage to chart yet. A chart appears for each account once it has a weekly reset time and readings from this week.</p>`)
 	}
+	b.WriteString(`</section>`)
+	closeView(b, "this-week")
 
-	if !phone {
-		renderPhoneSection(b, cfg)
-	}
+	openView(b, "phone", true)
+	renderPhoneSection(b, cfg)
+	closeView(b, "phone")
 	return reload
 }
 
@@ -790,20 +840,26 @@ func pageStart(b *bytes.Buffer, reload int) {
 // not carry account data or anything else private: it is served without authentication.
 func pageEnd(b *bytes.Buffer) {
 	b.WriteString(`</main>`)
-	// Secondary explanation, opened from the header's info button. It sits outside #app so the
-	// periodic in-place refresh never closes it; anchor-name on #info re-tethers it after a swap.
-	b.WriteString(`<div id="about" class="about" popover><h2>How it works</h2>`)
-	b.WriteString(`<p><b>How it picks.</b> The proxy offers only accounts it considers usable; rate-limited, cooling-down and disabled accounts are already left out. Of those, the one whose weekly limit resets soonest wins. Accounts at a full limit go last, and accounts with an expired login after them.</p>`)
-	b.WriteString(`<p><b>When it calls Anthropic.</b> Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.</p>`)
-	b.WriteString(`<p><b>Cooldowns.</b> When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Paused, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.</p>`)
-	b.WriteString(`<p><b>API value.</b> Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced at the 5-minute rate, because requests do not say which cache duration they used, and fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.</p>`)
-	b.WriteString(`<p><b>History.</b> Readings are kept for ` + fmt.Sprintf("%.0f", historyRetention.Hours()/24) + ` days. Picks and sent counts start at zero when the proxy starts.</p>`)
-	b.WriteString(`<p><b>Settings.</b> Plugins page → ` + pluginName + `.</p>`)
+	// The About tab sits outside #app, so the in-place refresh never closes an open topic or
+	// clears the update check's answer. Its tab button is in #app; the script shows this view.
+	b.WriteString(`<div class="view about-view" id="view-about" role="tabpanel" aria-labelledby="tab-about" data-view="about" hidden>`)
+	b.WriteString(`<section aria-labelledby="about-title"><h2 id="about-title">How it works</h2><div class="topics">`)
+	topic := func(title, text string) {
+		b.WriteString(`<details class="topic"><summary>` + title + chevronIcon + `</summary><p>` + text + `</p></details>`)
+	}
+	topic("How it picks", `The proxy offers only accounts it considers usable; rate-limited, cooling-down and disabled accounts are already left out. Of those, the one whose weekly limit resets soonest wins. Accounts at a full limit go last, and accounts with an expired login after them.`)
+	topic("When it calls Anthropic", `Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.`)
+	topic("Cooldowns", `When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Paused, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.`)
+	topic("API value", `Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced at the 5-minute rate, because requests do not say which cache duration they used, and fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.`)
+	topic("History", `Readings are kept for `+fmt.Sprintf("%.0f", historyRetention.Hours()/24)+` days. Picks and sent counts start at zero when the proxy starts.`)
+	b.WriteString(`</div></section>`)
+	b.WriteString(`<section class="about-settings" aria-labelledby="plugin-title"><h2 id="plugin-title">This plugin</h2>`)
 	b.WriteString(`<div class="update-row"><button type="button" id="update-check" class="btn ghost" data-plugin="` + pluginName + `" data-version="` + pluginVersion + `">Check for updates</button>`)
 	b.WriteString(`<span id="update-status" class="meta" role="status">Version ` + pluginVersion + ` installed.</span></div>`)
 	// switch is native in Safari; role="switch" plus our own styling covers other browsers.
 	b.WriteString(`<label class="setting"><span>Background motion<span class="meta">Also off when your system reduces motion.</span></span><input id="motion" type="checkbox" switch role="switch" checked></label>`)
-	b.WriteString(`</div>`)
+	b.WriteString(`<p class="meta">To change its settings, open the <a href="/management.html#/plugins" data-panel="#/plugins" target="_top">Plugins page</a> and choose Edit config under Installed.</p>`)
+	b.WriteString(`</section></div><!-- /view-about -->`)
 	b.WriteString(`<script>` + chartJS + pageJS + `</script></body></html>`)
 }
 
@@ -850,3 +906,38 @@ func humanDuration(d time.Duration) string {
 		return fmt.Sprintf("%dd %dh", days, int(d.Hours())%24)
 	}
 }
+
+// The status page's views. Overview, This week and Phone are in #app; About is outside it.
+var pageTabs = []struct{ key, label string }{
+	{"overview", "Overview"}, {"this-week", "This week"}, {"phone", "Phone"}, {"about", "About"},
+}
+
+// renderTabs writes the tab bar. The script picks the remembered tab after each update; the
+// server always starts on Overview.
+func renderTabs(b *bytes.Buffer) {
+	b.WriteString(`<div class="tabs" role="tablist" aria-label="Views">`)
+	for i, t := range pageTabs {
+		selected, tabindex := "false", "-1"
+		if i == 0 {
+			selected, tabindex = "true", "0"
+		}
+		fmt.Fprintf(b, `<button type="button" id="tab-%s" role="tab" data-tab="%s" aria-controls="view-%s" aria-selected="%s" tabindex="%s">%s</button>`,
+			t.key, t.key, t.key, selected, tabindex, t.label)
+	}
+	b.WriteString(`</div>`)
+}
+
+func openView(b *bytes.Buffer, key string, hidden bool) {
+	attr := ""
+	if hidden {
+		attr = " hidden"
+	}
+	fmt.Fprintf(b, `<div class="view" id="view-%s" role="tabpanel" aria-labelledby="tab-%s" data-view="%s"%s>`, key, key, key, attr)
+}
+
+func closeView(b *bytes.Buffer, key string) {
+	b.WriteString(`</div><!-- /view-` + key + ` -->`)
+}
+
+// chevronIcon marks a disclosure; CSS turns it when the disclosure opens.
+const chevronIcon = `<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`

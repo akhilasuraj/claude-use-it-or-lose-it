@@ -52,7 +52,7 @@ Everything is done in the CLIProxyAPI management panel.
 2. **Install it.** Open **Plugins** and switch to the **Store** tab. Find **Use It or Lose It** and click **Install**. The panel shows the warning it shows for every plugin not published by the CLIProxyAPI team: tick **I want to install this plugin** and **I have read and understand these risks**, type `akhilasuraj/claude-use-it-or-lose-it` and click **Install this plugin**. The store downloads the build for your system, checks it against the release's `checksums.txt` and turns the plugin on. No restart is needed.
 3. **Open the status page.** Choose **Use It or Lose It** under **Plugins** in the panel's menu. The defaults work as they are. To change a setting, open **Plugins**, find the plugin on the **Installed** tab and click **Edit config** (or see [Settings](#settings) for `config.yaml`).
 
-When a new version is released, the **Store** tab shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, click the **ⓘ** button and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows.
+When a new version is released, the **Store** tab shows an **Update** button. Updates aren't installed automatically. CLIProxyAPI checks for new releases at most once an hour, so the button can take up to an hour to appear. To check now, open the plugin's status page, go to the **About** tab and choose **Check for updates**: it asks the store to look right away, and if there's a newer version the page says so and links to the store, where **Update** now shows.
 
 After an update, CLIProxyAPI keeps the previous version loaded in the background until it restarts. From version 1.3.3 on, an older copy notices the newer one and stops its usage checks, so only the newest version checks usage, writes files or clears cooldowns. Versions before 1.3.3 don't do this, so restart CLIProxyAPI once after updating from one of them. Each version is saved under its own file name, such as `claude-use-it-or-lose-it-v1.2.2.dll`, so CLIProxyAPI switches to it without a restart. You can delete older versions from the plugins folder afterwards.
 
@@ -106,15 +106,23 @@ In the management panel, choose **Use It or Lose It** from the plugin menu. The 
 
 The account data is served only to requests that carry the management key. If the panel remembers your key, the page uses it; otherwise it asks for the key once per browser tab. Opening the page's address without the key shows only an empty page with the key form, so anyone who can reach the proxy's port can't see your accounts.
 
-The page shows:
+The page has four tabs: **Overview**, **This week**, **Phone** and **About**. It remembers the tab you were on. Login problems, a failed check and an available update show above the tabs, whichever tab is open.
+
+**Overview** shows:
 
 - the account in use now, or the account it would pick in watch-only mode. Until a refresh has checked every account once after CLIProxyAPI starts, it shows *Checking accounts* and requests use the normal routing. An account CLIProxyAPI is cooling down is never shown as in use, because the proxy doesn't offer it. It's listed as *Paused* after the accounts that can take requests, and moves back to its place when the cooldown ends. The page learns about a cooldown from the refused request itself, and about its end from the next pick, so it doesn't wait for the next usage check;
 - a warning when an account's weekly limit resets within a day and at least 10% of it would go unused at the current pace (or, before the pace is known, 10% is still left);
 - the pick order, with each account's weekly reset, weekly and 5-hour usage, and its state: *In use*, *Next*, *Standby*, *Paused*, *Limit reached*, *No data yet*, *Renewing login*, *Check failed* or *Login expired*. Dates are shown in your browser's time zone;
 - for each account, how many requests the plugin picked it for and how many were actually sent with it (both counts start at zero when CLIProxyAPI starts);
-- a chart of this week's usage for each account, with the current pace drawn on to the reset. It shows when the account would run out at that pace, or how much of its weekly limit would go unused. The pace needs readings from the last day that span at least 2 hours;
-- **API value**: what the requests sent through this proxy would have cost at Claude API list prices, over the last 7 or 30 days (switch between them; the page remembers your choice). It shows the total, split into input, output, cache writes and cache reads, a total per model, and a card per account. See [How API value is worked out](#how-api-value-is-worked-out);
-- a **Refresh now** button, which checks usage at most once a minute.
+- **API value**: what the requests sent through this proxy would have cost at Claude API list prices, over the last 7 or 30 days (switch between them; the page remembers your choice). It shows the total, split into input, output, cache writes and cache reads, and a total per model. **Show per account** opens a card per account, and the page remembers whether you left it open. See [How API value is worked out](#how-api-value-is-worked-out).
+
+**This week** has a chart of this week's usage for each account, with the current pace drawn on to the reset. It shows when the account would run out at that pace, or how much of its weekly limit would go unused. The pace needs readings from the last day that span at least 2 hours.
+
+**Phone** has the QR code for [your phone](#on-your-phone).
+
+**About** explains how the plugin picks, when it calls Anthropic, cooldowns, API value and history, each a line you can open. It also has **Check for updates**, the background motion switch, and a link to the plugin's settings.
+
+The **Refresh now** button in the header checks usage at most once a minute.
 
 ![Status page, light theme](docs/assets/screenshot-light.png)
 ![Status page, dark theme](docs/assets/screenshot-dark.png)
@@ -135,7 +143,7 @@ Each finished request reports its model and token counts: input, output (thinkin
 You can check your stats on a phone on the same network (the same Wi-Fi, for example) as the PC that runs CLIProxyAPI:
 
 1. On the Plugins page, under **Installed**, choose **Edit config** for this plugin, turn on **Phone access on your network** and save.
-2. At the bottom of the status page, **On your phone** now shows a QR code. Scan it with your phone's camera.
+2. On the status page's **Phone** tab, **On your phone** now shows a QR code. Scan it with your phone's camera.
 
 The phone page shows the account in use with its reset times, the warnings, the pick order and the API value. It updates every minute while it's open, and you can add it to your home screen; after that you don't need the QR code again. Away from your network it shows the last stats it loaded, and when they're from.
 

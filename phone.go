@@ -381,13 +381,18 @@ const PERIOD='uiol-cost-period';
 function applyPeriod(){const v=get(PERIOD);
   const r=v&&document.querySelector('input[name="cost-period"][value="'+CSS.escape(v)+'"]');if(r)r.checked=true;}
 document.addEventListener('change',e=>{if(e.target.name==='cost-period')put(PERIOD,e.target.value);});
+const MORE='uiol-cost-accounts';
+const applyMore=()=>{const v=get(MORE);document.querySelectorAll('details.cost-more').forEach(d=>d.open=v==='open');};
+document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('details.cost-more')){
+  if(get(MORE)!==(e.target.open?'open':'closed'))put(MORE,e.target.open?'open':'closed');
+  document.querySelectorAll('details.cost-more').forEach(d=>{if(d.open!==e.target.open)d.open=e.target.open;});}},true);
 function show(html,savedAt){
   const next=new DOMParser().parseFromString(html,'text/html').getElementById('app');if(!next)return;
   if(savedAt){const n=document.createElement('p');n.className='notice offline';
     const t=document.createElement('time');t.dateTime=new Date(savedAt).toISOString();t.dataset.ago='';
     n.append("Can't reach the PC right now, so these stats are from ",t,'. Check that this phone is on the same network as the PC.');
     const bar=next.querySelector('header.bar');if(bar)bar.after(n);else next.prepend(n);}
-  document.getElementById('app').replaceWith(next);applyPeriod();
+  document.getElementById('app').replaceWith(next);applyPeriod();applyMore();
   const live=document.getElementById('live');const w=next.querySelector('.notice');if(live&&w)live.textContent=w.textContent;}
 let timer;
 async function pull(){
@@ -464,7 +469,7 @@ func renderPhoneSection(b *bytes.Buffer, cfg pluginConfig) {
 
 const phoneSectionCSS = `
 .phone{margin-top:30px}
-.phone h2{margin:0 0 10px;font-size:20px;line-height:1.3;letter-spacing:-.01em}
+.phone h2{margin:0 6px 10px;font-size:20px;line-height:1.3;letter-spacing:-.01em}
 .phone>p{margin:0;color:var(--muted)}
 .phone-card{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:20px;border-radius:28px;background:var(--glass);border:1px solid var(--line)}
 .phone-card>div{flex:1 1 260px;min-width:0}

@@ -42,6 +42,13 @@ var costCSS = func() string {
 .cost-card li span:last-child{font-variant-numeric:tabular-nums;font-weight:600}
 @container (width < 520px){.cost-split{grid-template-columns:repeat(2,auto)}}
 .cost-wrap{container-type:inline-size}
+.more{margin-top:14px}
+.more>summary{list-style:none;width:max-content;max-width:100%;margin-left:6px}
+.more>summary::-webkit-details-marker{display:none}
+.more[open] .more-closed,.more:not([open]) .more-open{display:none}
+.more .chev{width:16px;height:16px}
+.more[open]>summary .chev{rotate:90deg}
+.more .cost-cards{margin-top:12px}
 `)
 	for _, p := range costPeriods {
 		fmt.Fprintf(&b, ".costs:has(input[value=\"%s\"]:checked) .cost-period:not([data-period=\"%s\"]){display:none}\n", p.Key, p.Key)
@@ -108,6 +115,9 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 		fmt.Fprintf(b, `<p class="cost-note">No requests counted in the %s yet.</p>`, period)
 		return
 	}
+	// The per-account breakdown is detail most visits skip; the script remembers whether the
+	// viewer keeps it open.
+	fmt.Fprintf(b, `<details class="more cost-more"><summary class="btn ghost"><span class="more-closed">Show per account (%d)</span><span class="more-open">Hide per account</span>`+chevronIcon+`</summary>`, len(sum.Accounts))
 	b.WriteString(`<ul class="cost-cards">`)
 	for _, ac := range sum.Accounts {
 		fmt.Fprintf(b, `<li class="cost-card"><span class="name">%s</span><span class="amount">%s</span><span class="meta">%s · %s tokens</span><ul>`,
@@ -121,7 +131,7 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 		}
 		b.WriteString(`</ul></li>`)
 	}
-	b.WriteString(`</ul>`)
+	b.WriteString(`</ul></details>`)
 }
 
 // formatUSD writes dollars with cents and thousands separators: "$1,234.56".
