@@ -257,6 +257,8 @@ html[data-tab="about"] main{padding-bottom:0}
   box-shadow:0 1px 3px rgb(0 0 0 / .25);transition:translate .2s ease-out}
 .setting input:checked{background:var(--mint)}
 .setting input:checked::before{translate:18px 0}
+.setting:has(input:disabled){cursor:default}
+.setting input:disabled{cursor:default;opacity:.55}
 @media (prefers-reduced-motion:no-preference){
   .chev{transition:rotate .2s ease-out}
   .tabs button{transition:background-color .2s,color .2s}
@@ -426,7 +428,13 @@ document.addEventListener('toggle',e=>{if(e.target.matches&&e.target.matches('de
 const sw=document.getElementById('motion');
 // The 'rs-motion' key predates the plugin's current name; renaming it would reset viewers' saved choice.
 try{if(localStorage.getItem('rs-motion')==='paused')root.dataset.motion='paused';}catch{}
-if(sw){sw.checked=root.dataset.motion!=='paused';
+// When the system asks for reduced motion the background never moves, so the switch shows off
+// and can't be changed; the viewer's own choice is kept for when the system setting changes.
+const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+function showMotion(){if(!sw)return;const note=document.getElementById('motion-note');
+  sw.disabled=reduced.matches;sw.checked=!reduced.matches&&root.dataset.motion!=='paused';
+  if(note)note.textContent=reduced.matches?'Off because your system reduces motion. Turn on animation effects in your system settings to use it.':'Also off when your system reduces motion.';}
+if(sw){showMotion();reduced.addEventListener('change',showMotion);
   sw.addEventListener('change',()=>{if(sw.checked)delete root.dataset.motion;else root.dataset.motion='paused';
     try{localStorage.setItem('rs-motion',sw.checked?'on':'paused');}catch{}});}
 // Updates. The proxy's plugin store remembers each plugin's latest release for an hour, and
@@ -857,7 +865,7 @@ func pageEnd(b *bytes.Buffer) {
 	b.WriteString(`<div class="update-row"><button type="button" id="update-check" class="btn ghost" data-plugin="` + pluginName + `" data-version="` + pluginVersion + `">Check for updates</button>`)
 	b.WriteString(`<span id="update-status" class="meta" role="status">Version ` + pluginVersion + ` installed.</span></div>`)
 	// switch is native in Safari; role="switch" plus our own styling covers other browsers.
-	b.WriteString(`<label class="setting"><span>Background motion<span class="meta">Also off when your system reduces motion.</span></span><input id="motion" type="checkbox" switch role="switch" checked></label>`)
+	b.WriteString(`<label class="setting"><span>Background motion<span class="meta" id="motion-note">Also off when your system reduces motion.</span></span><input id="motion" type="checkbox" switch role="switch" checked aria-describedby="motion-note"></label>`)
 	b.WriteString(`<p class="meta">To change its settings, open the <a href="/management.html#/plugins" data-panel="#/plugins" target="_top">Plugins page</a> and choose Edit config under Installed.</p>`)
 	b.WriteString(`</section></div><!-- /view-about -->`)
 	b.WriteString(`<script>` + chartJS + pageJS + `</script></body></html>`)
