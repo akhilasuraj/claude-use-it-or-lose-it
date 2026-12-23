@@ -104,6 +104,7 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 		b.WriteString(`</div>`)
 	}
 	b.WriteString(`</div>`)
+	renderCache(b, sum, period)
 
 	if !sum.Since.IsZero() {
 		fmt.Fprintf(b, `<p class="cost-note">Counting started %s, so this covers less than the %s.</p>`, dateTag(sum.Since), period)
@@ -122,6 +123,13 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 	for _, ac := range sum.Accounts {
 		fmt.Fprintf(b, `<li class="cost-card"><span class="name">%s</span><span class="amount">%s</span><span class="meta">%s · %s tokens</span><ul>`,
 			breakableLabel(ac.Account), formatUSD(ac.Cost.total()), plural(ac.Tokens.Requests, "request"), formatTokens(ac.Tokens.tokens()))
+		if c := ac.Cache; c.Read+c.Write > 0 {
+			word := "saved"
+			if c.saved() < 0 {
+				word = "extra"
+			}
+			fmt.Fprintf(b, `<li><span>%s cache hits · %s %s</span></li>`, formatShare(c.hitRate()), formatUSD(math.Abs(c.saved())), word)
+		}
 		for _, m := range ac.Models {
 			value := formatUSD(m.Cost.total())
 			if !m.Priced {

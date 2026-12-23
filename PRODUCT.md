@@ -14,7 +14,7 @@ A developer running CLIProxyAPI on their own machine with several Claude Pro or 
 
 Use It or Lose It is a CLIProxyAPI scheduler plugin. It sends each Claude request to the account whose weekly limit resets soonest, so quota that is about to expire gets used first. Full accounts go last, expired logins after them, and accounts the proxy is cooling down are never picked. Success means no weekly quota goes unused when another account could have waited, without the user having to think about which account to use.
 
-The status page also shows usage history with a pace forecast, warnings when quota would go unused, and the API value: what the requests sent through the proxy would have cost at Claude API list prices.
+The status page also shows usage history with a pace forecast, warnings when quota would go unused, and the API value: what the requests sent through the proxy would have cost at Claude API list prices, with the cache hit rate and what prompt caching saved.
 
 ## Positioning
 
