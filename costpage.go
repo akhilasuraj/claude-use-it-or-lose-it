@@ -32,6 +32,8 @@ var costCSS = func() string {
 .cost-split dt{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .cost-split dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
 .cost-total .chips{flex-basis:100%;margin-top:0;justify-content:flex-start}
+.cost-cache{flex-basis:100%;display:flex;flex-wrap:wrap;gap:2px 18px;margin:0;font-size:13px;color:var(--muted)}
+.cost-cache b{color:var(--ink);font-variant-numeric:tabular-nums}
 .cost-note{margin:10px 6px 0;color:var(--muted);font-size:13px}
 .cost-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px;margin-top:14px;padding:0;list-style:none}
 .cost-card{padding:14px 16px;border-radius:24px;background:var(--glass);border:1px solid var(--line)}
@@ -92,6 +94,7 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 		fmt.Fprintf(b, `<div><dt>%s</dt><dd>%s</dd></div>`, part.name, formatUSD(part.usd))
 	}
 	b.WriteString(`</dl>`)
+	renderCacheLine(b, sum.Cache)
 	if len(sum.Models) > 0 {
 		b.WriteString(`<div class="chips">`)
 		for _, m := range sum.Models {
@@ -104,7 +107,6 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 		b.WriteString(`</div>`)
 	}
 	b.WriteString(`</div>`)
-	renderCache(b, sum, period)
 
 	if !sum.Since.IsZero() {
 		fmt.Fprintf(b, `<p class="cost-note">Counting started %s, so this covers less than the %s.</p>`, dateTag(sum.Since), period)
@@ -123,13 +125,6 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 	for _, ac := range sum.Accounts {
 		fmt.Fprintf(b, `<li class="cost-card"><span class="name">%s</span><span class="amount">%s</span><span class="meta">%s · %s tokens</span><ul>`,
 			breakableLabel(ac.Account), formatUSD(ac.Cost.total()), plural(ac.Tokens.Requests, "request"), formatTokens(ac.Tokens.tokens()))
-		if c := ac.Cache; c.Read+c.Write > 0 {
-			word := "saved"
-			if c.saved() < 0 {
-				word = "extra"
-			}
-			fmt.Fprintf(b, `<li><span>%s cache hits · %s %s</span></li>`, formatShare(c.hitRate()), formatUSD(math.Abs(c.saved())), word)
-		}
 		for _, m := range ac.Models {
 			value := formatUSD(m.Cost.total())
 			if !m.Priced {

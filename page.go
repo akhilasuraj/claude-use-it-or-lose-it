@@ -295,7 +295,7 @@ var pageStyles = strings.Replace(pageCSS, "/*DARK*/",
 	"@media (prefers-color-scheme:dark){:root:not([data-theme]){"+darkTokens+"}}\n"+
 		":root[data-theme=\"dark\"]{color-scheme:dark;"+darkTokens+"}\n"+
 		":root[data-theme=\"light\"]{color-scheme:light}\n"+
-		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS + cacheCSS + phoneSectionCSS + firewallCSS
+		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS + phoneSectionCSS + firewallCSS
 
 // themeJS runs in <head> before first paint so the page never flashes the wrong theme.
 // The page is served from the panel's origin, so it can read the panel's <html data-theme>
@@ -859,7 +859,7 @@ func pageEnd(b *bytes.Buffer) {
 	topic("When it calls Anthropic", `Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.`)
 	topic("Cooldowns", `When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Paused, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.`)
 	topic("API value", `Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced at the 5-minute rate, because requests do not say which cache duration they used, and fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.`)
-	topic("Cache savings", `The hit rate is the share of input tokens read from the prompt cache instead of being processed again. The cost without caching prices every cache read and write as normal input, with the same output. Models without a known price are left out of both. It is an estimate: 1-hour cache writes cost more than the 5-minute rate used here, so real savings can be a little lower.`)
+	topic("Caching", `The cache hit rate is the share of input tokens read from the prompt cache instead of being processed again. The cost without caching prices every cache read and write as normal input, with the same output. Models without a known price are left out of both. It is an estimate: 1-hour cache writes cost more than the 5-minute rate used here, so real savings can be a little lower.`)
 	topic("History", `Readings are kept for `+fmt.Sprintf("%.0f", historyRetention.Hours()/24)+` days. Picks and sent counts start at zero when the proxy starts.`)
 	b.WriteString(`</div></section>`)
 	b.WriteString(`<section class="about-settings" aria-labelledby="plugin-title"><h2 id="plugin-title">This plugin</h2>`)

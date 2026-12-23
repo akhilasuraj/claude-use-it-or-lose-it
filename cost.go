@@ -425,7 +425,6 @@ type modelCost struct {
 	Priced bool
 	Tokens tokenTally
 	Cost   costBreakdown
-	Cache  cacheStats
 }
 
 // accountCost is one account's usage over a period.
@@ -433,7 +432,6 @@ type accountCost struct {
 	Account string
 	Tokens  tokenTally
 	Cost    costBreakdown
-	Cache   cacheStats
 	Models  []modelCost
 }
 
@@ -469,7 +467,6 @@ func (s *costStore) summarize(now time.Time, span time.Duration) costSummary {
 				continue
 			}
 			cost, priced := priceTally(k.Model, k.Long, *t)
-			cache := cacheTally(k.Model, k.Long, *t)
 			for _, m := range []map[string]*modelCost{models, totals} {
 				mc := m[k.Model]
 				if mc == nil {
@@ -481,11 +478,10 @@ func (s *costStore) summarize(now time.Time, span time.Duration) costSummary {
 				}
 				mc.Tokens.add(*t)
 				mc.Cost.add(cost)
-				mc.Cache.add(cache)
 			}
 			ac.Tokens.add(*t)
 			ac.Cost.add(cost)
-			ac.Cache.add(cache)
+			sum.Cache.add(cacheTally(k.Model, k.Long, *t))
 			if !priced {
 				sum.Unpriced.add(*t)
 			}
@@ -497,7 +493,6 @@ func (s *costStore) summarize(now time.Time, span time.Duration) costSummary {
 		sum.Accounts = append(sum.Accounts, ac)
 		sum.Tokens.add(ac.Tokens)
 		sum.Cost.add(ac.Cost)
-		sum.Cache.add(ac.Cache)
 	}
 	s.mu.Unlock()
 	sort.Slice(sum.Accounts, func(i, j int) bool {

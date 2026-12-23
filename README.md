@@ -114,7 +114,7 @@ The page has four tabs: **Overview**, **This week**, **Phone** and **About**. It
 - a warning when an account's weekly limit resets within a day and at least 10% of it would go unused at the current pace (or, before the pace is known, 10% is still left);
 - the pick order, with each account's weekly reset, weekly and 5-hour usage, and its state: *In use*, *Next*, *Standby*, *Paused*, *Limit reached*, *No data yet*, *Renewing login*, *Check failed* or *Login expired*. Dates are shown in your browser's time zone;
 - for each account, how many requests the plugin picked it for and how many were actually sent with it (both counts start at zero when CLIProxyAPI starts);
-- **API value**: what the requests sent through this proxy would have cost at Claude API list prices, over the last 7 or 30 days (switch between them; the page remembers your choice). It shows the total, split into input, output, cache writes and cache reads, and a total per model. **Show per account** opens a card per account, and the page remembers whether you left it open. **Cache savings** shows your cache hit rate, what the same requests would have cost without prompt caching, and the difference. See [How API value is worked out](#how-api-value-is-worked-out).
+- **API value**: what the requests sent through this proxy would have cost at Claude API list prices, over the last 7 or 30 days (switch between them; the page remembers your choice). It shows the total, split into input, output, cache writes and cache reads, and a total per model. **Show per account** opens a card per account, and the page remembers whether you left it open. Under the total are your cache hit rate, how much prompt caching saved, and what the same requests would have cost without it. See [How API value is worked out](#how-api-value-is-worked-out).
 
 **This week** has a chart of this week's usage for each account, with the current pace drawn on to the reset. It shows when the account would run out at that pace, or how much of its weekly limit would go unused. The pace needs readings from the last day that span at least 2 hours.
 
@@ -137,7 +137,7 @@ Each finished request reports its model and token counts: input, output (thinkin
 - Claude Haiku 5.5 requests with prompts over 100,000 tokens are priced at its higher long-prompt rates.
 - A model the plugin has no price for is listed with its token count and left out of the total. A later version adds its price, and the tokens already counted are then priced too.
 - **Cache hit rate** is the share of input tokens read from the cache: cache reads ÷ (cache reads + cache writes + uncached input). It counts tokens, not requests.
-- **Without caching** prices every cache read and cache write as normal input; output stays the same. Cache writes cost more than normal input, so caching that is rarely read back can cost more than it saves, and the page says so. If your client uses the 1-hour cache, real savings are a little lower than shown. Models without a price are left out of the hit rate and the savings.
+- **Without caching** prices every cache read and cache write as normal input; output stays the same. Cache writes cost more than normal input, so caching that is rarely read back can cost more than it saves, and the page then shows the extra instead. If your client uses the 1-hour cache, real savings are a little lower than shown. Models without a price are left out of the hit rate and the savings.
 - Failed requests aren't counted. Tallies older than 31 days are removed.
 
 ## On your phone
