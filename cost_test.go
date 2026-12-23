@@ -40,6 +40,14 @@ func TestPriceTallyUsesListPrices(t *testing.T) {
 	if !near(c.total(), 4+20+5+0.2) {
 		t.Fatalf("Opus 5.5 total = %v", c.total())
 	}
+	c, ok = priceTally("claude-opus-5-6", false, million)
+	if !ok || !near(c.Input, 4) || !near(c.Output, 20) || !near(c.CacheWrite, 5) || !near(c.CacheRead, 0.2) {
+		t.Fatalf("Opus 5.6 = %+v, %v", c, ok)
+	}
+	c, ok = priceTally("claude-sonnet-5-6", false, million)
+	if !ok || !near(c.Input, 2) || !near(c.Output, 10) || !near(c.CacheWrite, 2.5) || !near(c.CacheRead, 0.1) {
+		t.Fatalf("Sonnet 5.6 = %+v, %v", c, ok)
+	}
 	c, _ = priceTally("claude-haiku-5-5", true, million)
 	if !near(c.total(), 0.5+2.5+0.625+0.05) {
 		t.Fatalf("Haiku 5.5 long total = %v", c.total())

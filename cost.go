@@ -50,7 +50,7 @@ type apiPrice struct {
 }
 
 // apiPrices are the Claude API list prices from platform.claude.com/docs/en/about-claude/pricing,
-// checked 2026-11-30. Claude 4.6 and later (except Haiku 5.5) have no long-context premium.
+// checked 2026-12-23. Claude 4.6 and later (except Haiku 5.5) have no long-context premium.
 var apiPrices = map[string]apiPrice{
 	"claude-fable-5-2":  {Name: "Fable 5.2", Base: apiRate{8, 40, 10, 16, 0.20}},
 	"claude-mythos-5-2": {Name: "Mythos 5.2", Base: apiRate{8, 40, 10, 16, 0.20}},
@@ -58,6 +58,7 @@ var apiPrices = map[string]apiPrice{
 	"claude-mythos-5-1": {Name: "Mythos 5.1", Base: apiRate{10, 50, 12.50, 20, 0.25}},
 	"claude-fable-5":    {Name: "Fable 5", Base: apiRate{10, 50, 12.50, 20, 1}},
 	"claude-mythos-5":   {Name: "Mythos 5", Base: apiRate{10, 50, 12.50, 20, 1}},
+	"claude-opus-5-6":   {Name: "Opus 5.6", Base: apiRate{4, 20, 5, 8, 0.20}},
 	"claude-opus-5-5":   {Name: "Opus 5.5", Base: apiRate{4, 20, 5, 8, 0.20}},
 	"claude-opus-5":     {Name: "Opus 5", Base: apiRate{5, 25, 6.25, 10, 0.50}},
 	"claude-opus-4-8":   {Name: "Opus 4.8", Base: apiRate{5, 25, 6.25, 10, 0.50}},
@@ -66,6 +67,7 @@ var apiPrices = map[string]apiPrice{
 	"claude-opus-4-5":   {Name: "Opus 4.5", Base: apiRate{5, 25, 6.25, 10, 0.50}},
 	"claude-opus-4-1":   {Name: "Opus 4.1", Base: apiRate{15, 75, 18.75, 30, 1.50}},
 	"claude-opus-4":     {Name: "Opus 4", Base: apiRate{15, 75, 18.75, 30, 1.50}},
+	"claude-sonnet-5-6": {Name: "Sonnet 5.6", Base: apiRate{2, 10, 2.50, 4, 0.10}},
 	"claude-sonnet-5-5": {Name: "Sonnet 5.5", Base: apiRate{2, 10, 2.50, 4, 0.10}},
 	"claude-sonnet-5":   {Name: "Sonnet 5", Base: apiRate{2, 10, 2.50, 4, 0.20}},
 	"claude-sonnet-4-6": {Name: "Sonnet 4.6", Base: apiRate{3, 15, 3.75, 6, 0.30}},
