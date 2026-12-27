@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 // The cost view answers "what would these requests have cost on the Claude API?". Every
@@ -111,11 +109,12 @@ func normalizeModel(model string) string {
 // tokenTally is what a group of requests used. Input excludes cache reads and writes, and
 // output includes thinking, as the Claude API reports them.
 type tokenTally struct {
-	Requests   int64 `json:"n"`
-	Input      int64 `json:"i,omitempty"`
-	Output     int64 `json:"o,omitempty"`
-	CacheRead  int64 `json:"r,omitempty"`
-	CacheWrite int64 `json:"w,omitempty"`
+	Requests     int64 `json:"n"`
+	Input        int64 `json:"i,omitempty"`
+	Output       int64 `json:"o,omitempty"`
+	CacheRead    int64 `json:"r,omitempty"`
+	CacheWrite   int64 `json:"w,omitempty"`
+	CacheWrite1h int64 `json:"w1,omitempty"` // the part of CacheWrite in the 1-hour cache, as far as known
 }
 
 func (t *tokenTally) add(o tokenTally) {
@@ -124,6 +123,18 @@ func (t *tokenTally) add(o tokenTally) {
 	t.Output += o.Output
 	t.CacheRead += o.CacheRead
 	t.CacheWrite += o.CacheWrite
+	t.CacheWrite1h += o.CacheWrite1h
+}
+
+// atLeast raises each count to o's. Of two tallies where one grew out of the other, that
+// leaves the later one.
+func (t *tokenTally) atLeast(o tokenTally) {
+	t.Requests = max(t.Requests, o.Requests)
+	t.Input = max(t.Input, o.Input)
+	t.Output = max(t.Output, o.Output)
+	t.CacheRead = max(t.CacheRead, o.CacheRead)
+	t.CacheWrite = max(t.CacheWrite, o.CacheWrite)
+	t.CacheWrite1h = max(t.CacheWrite1h, o.CacheWrite1h)
 }
 
 func (t tokenTally) tokens() int64 { return t.Input + t.Output + t.CacheRead + t.CacheWrite }
@@ -150,11 +161,14 @@ type costFileData struct {
 
 // costStore keeps the token tallies, keyed like the history by account label.
 type costStore struct {
-	mu       sync.Mutex
-	saveMu   sync.Mutex
-	path     string
-	loaded   bool
-	pending  bool // the file exists but could not be read; it must be merged before writing
+	mu      sync.Mutex
+	saveMu  sync.Mutex
+	path    string
+	loaded  bool
+	pending bool // the file exists but could not be read; it must be merged before writing
+	// overlaps is set once the folder changes: the next file may be one these tallies came from
+	// or went to, so the same hour is not added twice.
+	overlaps bool
 	dirty    bool
 	since    time.Time
 	accounts map[string]map[costKey]*tokenTally
@@ -168,10 +182,11 @@ func (c pluginConfig) costPath() string {
 
 // recordCost adds a served request to the tallies. It is called for every usage record, so
 // it only does map updates.
-func recordCost(rec pluginapi.UsageRecord, at time.Time) {
+func recordCost(rec hostUsageRecord, at time.Time) {
 	d := rec.Detail
 	t := tokenTally{Requests: 1, Input: max(d.InputTokens, 0), Output: max(d.OutputTokens, 0),
 		CacheRead: max(d.CacheReadTokens, 0), CacheWrite: max(d.CacheCreationTokens, 0)}
+	t.CacheWrite1h = min(max(d.CacheCreation1hTokens, 0), t.CacheWrite)
 	if t.tokens() == 0 {
 		return
 	}
@@ -275,6 +290,10 @@ func (s *costStore) isLoaded() bool {
 func (s *costStore) load(path string) {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
+	// From the second folder on, the file may hold tallies that are already in memory.
+	s.mu.Lock()
+	s.overlaps = s.overlaps || (s.loaded && !s.pending)
+	s.mu.Unlock()
 	s.loadFile(path)
 }
 
@@ -302,7 +321,9 @@ func (s *costStore) loadFile(path string) {
 			}
 			for _, l := range list {
 				k := costKey{Hour: l.Hour, Model: l.Model, Long: l.Long}
-				if cur, ok := lines[k]; ok {
+				if cur, ok := lines[k]; ok && s.overlaps {
+					cur.atLeast(l.tokenTally)
+				} else if ok {
 					cur.add(l.tokenTally)
 				} else {
 					t := l.tokenTally
@@ -398,8 +419,8 @@ func (c *costBreakdown) add(o costBreakdown) {
 
 func (c costBreakdown) total() float64 { return c.Input + c.Output + c.CacheWrite + c.CacheRead }
 
-// priceTally prices usage of one model. Cache writes are priced at the 5-minute rate, since
-// usage records do not say which cache duration was asked for.
+// priceTally prices usage of one model. Cache writes not known to be for the 1-hour cache are
+// priced at the 5-minute rate, since older proxies do not report the duration.
 func priceTally(model string, long bool, t tokenTally) (costBreakdown, bool) {
 	p, ok := apiPrices[model]
 	if !ok {
@@ -413,7 +434,7 @@ func priceTally(model string, long bool, t tokenTally) (costBreakdown, bool) {
 	return costBreakdown{
 		Input:      float64(t.Input) * r.Input / perM,
 		Output:     float64(t.Output) * r.Output / perM,
-		CacheWrite: float64(t.CacheWrite) * r.CacheWrite5m / perM,
+		CacheWrite: (float64(t.CacheWrite-t.CacheWrite1h)*r.CacheWrite5m + float64(t.CacheWrite1h)*r.CacheWrite1h) / perM,
 		CacheRead:  float64(t.CacheRead) * r.CacheRead / perM,
 	}, true
 }

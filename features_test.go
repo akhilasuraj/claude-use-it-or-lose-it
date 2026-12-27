@@ -80,7 +80,7 @@ func resetGlobals(t *testing.T) {
 	history.mu.Unlock()
 	costs.mu.Lock()
 	costs.accounts, costs.path, costs.dirty, costs.since = map[string]map[costKey]*tokenTally{}, "", false, time.Time{}
-	costs.loaded, costs.pending = false, false
+	costs.loaded, costs.pending, costs.overlaps = false, false, false
 	costs.mu.Unlock()
 	currentConfig.Store(pluginConfig{})
 }

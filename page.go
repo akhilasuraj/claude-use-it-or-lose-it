@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"hash/fnv"
 	"html"
 	"math"
 	"strings"
@@ -348,22 +349,36 @@ function managementKey(){
       const st=JSON.parse(new TextDecoder().decode(out));const k=st&&st.state&&st.state.managementKey;
       if(k&&sendable(String(k)))return {key:String(k),panel:raw};}}catch{}
   return null;}
-let timer,asking=false;
+let timer,asking=false,lastTry=0,lastGood=0;
 // showShell stops updates and shows msg on the empty page, with the key form if form is set.
 function showShell(msg,form){
   if(asking)return;asking=true;clearTimeout(timer);
-  const app=shell.cloneNode(true);document.getElementById('app').replaceWith(app);
+  lastGood=0;const app=shell.cloneNode(true);document.getElementById('app').replaceWith(app);
   app.querySelector('#shell-status').textContent=msg;
   if(form){app.querySelector('#keyform').hidden=false;app.querySelector('#key').focus();}}
 const askKey=msg=>showShell(msg,true);
-function schedule(){clearTimeout(timer);if(asking)return;const s=Number(root.dataset.reload)||60;timer=setTimeout(()=>pull(''),s*1e3);}
+const every=()=>(Number(root.dataset.reload)||60)*1e3;
+// A hidden tab does not update; it catches up when it is shown again.
+function schedule(){clearTimeout(timer);if(asking||document.hidden)return;
+  timer=setTimeout(()=>pull(''),Math.max(0,lastTry+every()-Date.now()));}
+document.addEventListener('visibilitychange',schedule);
+// showStale says above the figures that they are no longer current. A good update replaces the
+// whole content, and this notice with it.
+function showStale(why){
+  if(!lastGood)return;let n=document.getElementById('offline');
+  if(!n){n=document.createElement('p');n.id='offline';n.className='notice bad';
+    const bar=document.querySelector('#app header.bar');if(bar)bar.after(n);}
+  const t=document.createElement('time');t.dateTime=new Date(lastGood).toISOString();t.dataset.ago='';
+  const s=document.createElement('span');s.append('Could not update: '+why+'. These figures are from ',t,'.');
+  n.replaceChildren(s);}
+const reason=e=>e.name==='TimeoutError'?'the proxy did not answer':e instanceof TypeError?"the proxy can't be reached":e.message;
 async function pull(query){
   if(asking)return;
   const cred=managementKey();
   if(!cred){askKey('Enter the management key to see your accounts.');return;}
-  root.dataset.busy='';
+  root.dataset.busy='';lastTry=Date.now();
   try{
-    const r=await fetch(DATA+query,{cache:'no-store',headers:{Authorization:'Bearer '+cred.key}});
+    const r=await fetch(DATA+query,{cache:'no-store',signal:AbortSignal.timeout(20e3),headers:{Authorization:'Bearer '+cred.key}});
     if(r.status===401){
       try{if(cred.panel)localStorage.setItem(PANEL_BAD,cred.panel);else sessionStorage.removeItem(SESSION_KEY);}catch{}
       askKey('That management key was not accepted.');return;}
@@ -374,14 +389,16 @@ async function pull(query){
       showShell('The proxy refused access'+(why?': '+why:'.'),false);return;}
     if(!r.ok)throw new Error('HTTP '+r.status);
     const doc=new DOMParser().parseFromString(await r.text(),'text/html');
-    const next=doc.getElementById('app');const focusId=document.activeElement&&document.activeElement.id;
-    if(next){document.getElementById('app').replaceWith(next);applyPeriod();applyMore();applyTab(currentTab(),false);placeUpdateNote();if(window.bindCharts)window.bindCharts();}
+    const next=doc.getElementById('app');if(!next)throw new Error('unexpected answer');
+    const had=document.activeElement,focusId=had&&had.id,point=had&&had.dataset.at;lastGood=Date.now();
+    const chart=point!==undefined&&next.querySelector('#'+CSS.escape(focusId));if(chart)chart.dataset.at=point;
+    document.getElementById('app').replaceWith(next);applyPeriod();applyMore();applyTab(currentTab(),false);placeUpdateNote();if(window.bindCharts)window.bindCharts();
     if(!updateAsked){updateAsked=true;checkUpdate(false);}
     root.dataset.reload=doc.documentElement.dataset.reload||'60';
-    const n=next&&next.querySelector('.notice');if(n&&live)live.textContent=n.textContent;
-    if(focusId){const el=document.getElementById(focusId);if(el)el.focus();}
-  }catch(e){if(live)live.textContent='Could not update: '+e.message;
-    const st=document.getElementById('shell-status');if(st)st.textContent='Could not load: '+e.message;}
+    const n=next.querySelector('.notice');if(n&&live)live.textContent=n.textContent;
+    if(focusId){const el=document.getElementById(focusId);if(el)el.focus({preventScroll:true});}
+  }catch(e){const why=reason(e);if(live)live.textContent='Could not update: '+why;showStale(why);
+    const st=document.getElementById('shell-status');if(st)st.textContent='Could not load: '+why;}
   finally{delete root.dataset.busy;root.dataset.live='';tick();schedule();}
 }
 document.addEventListener('click',e=>{
@@ -534,6 +551,14 @@ func timeTag(t time.Time, attr, text string) string {
 	return fmt.Sprintf(`<time datetime="%s" %s>%s</time>`, t.UTC().Format(time.RFC3339), attr, html.EscapeString(text))
 }
 
+// elementID is a stable id for an account's element, so the page script can put the focus back
+// on it after an update, whatever the order is by then.
+func elementID(prefix, label string) string {
+	h := fnv.New32a()
+	h.Write([]byte(strings.ToLower(label)))
+	return fmt.Sprintf("%s-%08x", prefix, h.Sum32())
+}
+
 func renderPage(notice string, now time.Time) []byte {
 	var app bytes.Buffer
 	reload := renderApp(&app, notice, now)
@@ -617,8 +642,8 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time) int {
 	}
 	for _, rc := range ranked {
 		if acc := accounts[rc.id]; acc.LoginExpired {
-			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
-				alertIcon, html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
+			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a id="%s" href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
+				alertIcon, html.EscapeString(acc.displayName()), elementID("login", acc.displayName()), panelLoginURL, panelLoginRoute)
 		}
 	}
 	renderTabs(b)
@@ -692,7 +717,7 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time) int {
 	b.WriteString(`</section></div>`)
 
 	// Order table.
-	b.WriteString(`<div class="table-wrap" tabindex="0" role="region" aria-labelledby="order-caption"><table>`)
+	b.WriteString(`<div class="table-wrap" id="order" tabindex="0" role="region" aria-labelledby="order-caption"><table>`)
 	b.WriteString(`<caption id="order-caption">Pick order · soonest weekly reset first</caption>`)
 	picksHead := "Picks"
 	if cfg.Shadow {
@@ -841,8 +866,8 @@ func pageEnd(b *bytes.Buffer) {
 	topic("How it picks", `The proxy offers only accounts it considers usable; rate-limited, cooling-down and disabled accounts are already left out. Of those, the one whose weekly limit resets soonest wins. Accounts at a full limit go last, and accounts with an expired login after them.`)
 	topic("When it calls Anthropic", `Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.`)
 	topic("Cooldowns", `When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Paused, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.`)
-	topic("API value", `Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced at the 5-minute rate, because requests do not say which cache duration they used, and fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.`)
-	topic("Caching", `The cache hit rate is the share of input tokens read from the prompt cache instead of being processed again. The cost without caching prices every cache read and write as normal input, with the same output. Models without a known price are left out of both. It is an estimate: 1-hour cache writes cost more than the 5-minute rate used here, so real savings can be a little lower.`)
+	topic("API value", `Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced for the 5-minute or 1-hour cache, whichever they used; CLIProxyAPI versions before 8.1 do not say, and then the 5-minute rate is used. Fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.`)
+	topic("Caching", `The cache hit rate is the share of input tokens read from the prompt cache instead of being processed again. The cost without caching prices every cache read and write as normal input, with the same output. Models without a known price are left out of both. It is an estimate.`)
 	topic("History", `Readings are kept for `+fmt.Sprintf("%.0f", historyRetention.Hours()/24)+` days. Picks and sent counts start at zero when the proxy starts.`)
 	b.WriteString(`</div></section>`)
 	b.WriteString(`<section class="about-settings" aria-labelledby="plugin-title"><h2 id="plugin-title">This plugin</h2>`)

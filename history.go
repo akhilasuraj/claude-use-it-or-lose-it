@@ -185,6 +185,30 @@ func (h *historyStore) add(acc accountState, at time.Time) {
 	h.prune(at)
 }
 
+// latest returns the last stored reading of each limit that has not reset by now, with the time
+// it was taken, or nil if there is none.
+func (h *historyStore) latest(key string, now time.Time) map[string]usageWindow {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	list := h.accounts[key]
+	if len(list) == 0 {
+		return nil
+	}
+	last := list[len(list)-1]
+	var out map[string]usageWindow
+	for window, pct := range last.U {
+		reset := time.Unix(last.R[window], 0)
+		if !reset.After(now) {
+			continue
+		}
+		if out == nil {
+			out = map[string]usageWindow{}
+		}
+		out[window] = usageWindow{Utilization: pct, ResetsAt: reset, At: last.time()}
+	}
+	return out
+}
+
 // sameCycle reports whether two readings belong to the same weekly cycle.
 func sameCycle(a, b sample) bool {
 	ra, rb := a.R[allModelsWindow], b.R[allModelsWindow]

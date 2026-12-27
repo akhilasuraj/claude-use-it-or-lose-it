@@ -107,7 +107,7 @@ func cliproxyPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t,
 	if request != nil && requestLen > 0 {
 		requestBytes = C.GoBytes(unsafe.Pointer(request), C.int(requestLen))
 	}
-	raw, errHandle := handleMethod(C.GoString(method), requestBytes)
+	raw, errHandle := guardCall(handleMethod, C.GoString(method), requestBytes)
 	if errHandle != nil {
 		writeResponse(response, errorEnvelope("plugin_error", errHandle.Error()))
 		return 1
@@ -125,9 +125,10 @@ func cliproxyPluginFree(ptr unsafe.Pointer, _ C.size_t) {
 
 //export cliproxyPluginShutdown
 func cliproxyPluginShutdown() {
-	stopRefresher()
-	history.save()
-	costs.save()
+	guard("shutdown", func() {
+		stopRefresher()
+		saveAll()
+	})
 }
 
 // callHost invokes a host callback (host.auth.list, host.log, ...) and returns its result payload.

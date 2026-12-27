@@ -20,6 +20,7 @@ import (
 const (
 	usageURL           = "https://api.anthropic.com/api/oauth/usage"
 	manualCooldown     = time.Minute
+	saveEvery          = time.Minute // how often unsaved readings and tallies are written
 	minWake            = time.Minute
 	postResetGrace     = 2 * time.Minute
 	httpTimeout        = 20 * time.Second
@@ -174,7 +175,7 @@ type refresher struct {
 	running  bool
 	trigger  chan struct{}
 	stop     chan struct{}
-	done     chan struct{} // closed when loop returns
+	done     chan struct{} // closed when loop and saveLoop have returned
 	started  atomic.Bool
 	// checkedAll is set once a refresh has gone through every account. Until then the
 	// readings cover only some accounts, and ordering by them would favour whichever
@@ -252,7 +253,13 @@ func (r *refresher) updateAccount(id string, change func(*accountState)) (accoun
 func startRefresher() {
 	state.startedOnce.Do(func() {
 		state.started.Store(true)
-		go state.loop()
+		var running sync.WaitGroup
+		running.Go(state.loop)
+		running.Go(func() { state.saveLoop(saveEvery) })
+		go func() {
+			running.Wait()
+			close(state.done)
+		}()
 	})
 }
 
@@ -297,8 +304,31 @@ func requestRefresh(force bool) bool {
 	return true
 }
 
+// saveLoop writes unsaved readings and tallies on its own clock. The proxy is often stopped by
+// force, which skips the save at shutdown, and a check that fails early saves nothing.
+func (r *refresher) saveLoop(every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-r.stop:
+			return
+		case <-ticker.C:
+		}
+		if superseded() {
+			return
+		}
+		guard("saving", saveAll)
+	}
+}
+
+// saveAll writes the usage history and the API cost tallies, if they changed.
+func saveAll() {
+	history.save()
+	costs.save()
+}
+
 func (r *refresher) loop() {
-	defer close(r.done)
 	// Small delay so the host finishes loading credentials before the first fetch.
 	timer := time.NewTimer(5 * time.Second)
 	defer timer.Stop()
@@ -318,7 +348,7 @@ func (r *refresher) loop() {
 		if superseded() {
 			return
 		}
-		r.refreshAll()
+		guard("usage check", r.refreshAll)
 		wait := r.nextWait(time.Now())
 		r.mu.Lock()
 		r.nextRun = time.Now().Add(wait)
@@ -409,8 +439,7 @@ func (r *refresher) refreshAll() {
 		costs.rename(id, key)
 	}
 	r.checkedAll.Store(true)
-	history.save()
-	costs.save()
+	saveAll()
 	hostLog("info", pluginName+": checked usage", map[string]any{"accounts": len(entries)})
 }
 
@@ -430,6 +459,11 @@ func (r *refresher) applyListing(e pluginapi.HostAuthFileEntry, listedAt time.Ti
 	wasFull = had && acc.exhausted(listedAt)
 	acc.ID, acc.AuthIndex, acc.FileName = e.ID, e.AuthIndex, e.Name
 	acc.Label = firstNonEmpty(e.Email, e.Label, e.Name)
+	if !had {
+		// New since the proxy started. Its last stored readings order it until a check or a
+		// request brings fresh ones, which matters when the first checks fail.
+		acc.Windows = history.latest(historyKey(acc), listedAt)
+	}
 	acc.Priority, acc.Disabled = e.Priority, e.Disabled
 	acc.Status, acc.StatusMessage = e.Status, e.StatusMessage
 	// A pick or a refused request since the list was read is newer and wins.
@@ -642,6 +676,10 @@ func tokenStale(expired string, now time.Time) bool {
 	return err == nil && now.Add(tokenRenewSlack).After(exp)
 }
 
+// parseUsage reads the limits from an answer of the usage endpoint. An answer without the limits
+// the plugin orders by is an error, not an account without usage: the endpoint is undocumented,
+// and taking a changed format at its word would wipe readings that are still good. A limit that
+// is null is fine; it means the account has no such limit or has not used it yet.
 func parseUsage(body []byte) (map[string]usageWindow, error) {
 	var payload map[string]json.RawMessage
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -666,6 +704,20 @@ func parseUsage(body []byte) (map[string]usageWindow, error) {
 			}
 		}
 		out[key] = uw
+	}
+	known := false
+	for _, key := range limitWindows {
+		value, present := payload[key]
+		if !present {
+			continue
+		}
+		if _, ok := out[key]; !ok && string(value) != "null" {
+			return nil, fmt.Errorf("decode usage: unknown format of %s", key)
+		}
+		known = true
+	}
+	if !known {
+		return nil, errors.New("decode usage: the answer has no known limits")
 	}
 	return out, nil
 }

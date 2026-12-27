@@ -75,13 +75,13 @@ func renderCosts(b *bytes.Buffer, now time.Time) {
 	for _, p := range costPeriods {
 		sum := costs.summarize(now, p.Span)
 		fmt.Fprintf(b, `<div class="cost-period cost-wrap" data-period="%s">`, p.Key)
-		renderCostPeriod(b, sum, p.Label)
+		renderCostPeriod(b, sum, p.Key, p.Label)
 		b.WriteString(`</div>`)
 	}
 	b.WriteString(`</section>`)
 }
 
-func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
+func renderCostPeriod(b *bytes.Buffer, sum costSummary, key, label string) {
 	period := strings.ToLower(label)
 	b.WriteString(`<div class="cost-total"><div>`)
 	fmt.Fprintf(b, `<span class="cost-big">%s</span>`, formatUSD(sum.Cost.total()))
@@ -120,7 +120,7 @@ func renderCostPeriod(b *bytes.Buffer, sum costSummary, label string) {
 	}
 	// The per-account breakdown is detail most visits skip; the script remembers whether the
 	// viewer keeps it open.
-	fmt.Fprintf(b, `<details class="more cost-more"><summary class="btn ghost"><span class="more-closed">Show per account (%d)</span><span class="more-open">Hide per account</span>`+chevronIcon+`</summary>`, len(sum.Accounts))
+	fmt.Fprintf(b, `<details class="more cost-more"><summary id="more-%s" class="btn ghost"><span class="more-closed">Show per account (%d)</span><span class="more-open">Hide per account</span>`+chevronIcon+`</summary>`, key, len(sum.Accounts))
 	b.WriteString(`<ul class="cost-cards">`)
 	for _, ac := range sum.Accounts {
 		fmt.Fprintf(b, `<li class="cost-card"><span class="name">%s</span><span class="amount">%s</span><span class="meta">%s · %s tokens</span><ul>`,

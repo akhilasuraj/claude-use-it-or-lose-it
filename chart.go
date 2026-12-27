@@ -76,8 +76,9 @@ function bind(svg){
   const hair=document.createElementNS(ns,'line');hair.setAttribute('class','c-hair');hair.setAttribute('y1',svg.dataset.top);hair.setAttribute('y2',svg.dataset.bottom);
   const dot=document.createElementNS(ns,'circle');dot.setAttribute('class','c-dot');dot.setAttribute('r','4');
   hair.style.display=dot.style.display='none';svg.append(hair,dot);
-  let idx=pts.length-1;
-  function show(i){idx=Math.max(0,Math.min(pts.length-1,i));const p=pts[idx];
+  // An update replaces the chart; the script hands over the point that was selected.
+  let idx=svg.dataset.at===undefined?pts.length-1:Number(svg.dataset.at);
+  function show(i){idx=Math.max(0,Math.min(pts.length-1,i));svg.dataset.at=idx;const p=pts[idx];
     hair.setAttribute('x1',p[0]);hair.setAttribute('x2',p[0]);dot.setAttribute('cx',p[0]);dot.setAttribute('cy',p[1]);
     hair.style.display=dot.style.display='';
     b.textContent=p[2];s.textContent=whenFmt.format(new Date(p[3]));tip.hidden=false;
@@ -152,8 +153,8 @@ func renderChart(in chartInput) string {
 		hover = append(hover, hoverPoint{round1(x(p.At)), round1(y(p.Pct)), fmt.Sprintf("%.0f%% used", p.Pct), p.At.UnixMilli()})
 	}
 	hoverJSON, _ := json.Marshal(hover)
-	fmt.Fprintf(&b, `<svg viewBox="0 0 %.0f %.0f" role="img" tabindex="0" aria-label="%s" data-points="%s" data-top="%.0f" data-bottom="%.0f" data-x0="%.1f" data-w="%.1f" data-ty="%.1f" data-t0="%d" data-t1="%d">`,
-		chartW, chartH, html.EscapeString(desc), html.EscapeString(string(hoverJSON)), chartT, baseY, chartL, plotW, chartH-6, start.UnixMilli(), reset.UnixMilli())
+	fmt.Fprintf(&b, `<svg id="%s" viewBox="0 0 %.0f %.0f" role="img" tabindex="0" aria-label="%s" data-points="%s" data-top="%.0f" data-bottom="%.0f" data-x0="%.1f" data-w="%.1f" data-ty="%.1f" data-t0="%d" data-t1="%d">`,
+		elementID("chart", in.Label), chartW, chartH, html.EscapeString(desc), html.EscapeString(string(hoverJSON)), chartT, baseY, chartL, plotW, chartH-6, start.UnixMilli(), reset.UnixMilli())
 
 	// Grid and y ticks.
 	for _, pct := range []float64{0, 50, 100} {

@@ -20,7 +20,7 @@ import (
 const (
 	pluginName    = "claude-use-it-or-lose-it"
 	pluginTitle   = "Use It or Lose It"
-	pluginVersion = "1.5.0"
+	pluginVersion = "1.6.0"
 	resourcePath  = "/status"
 	// dataPath is the management route that serves the page with account data. Unlike the
 	// resource address, which anyone who can reach the proxy may open, it needs the
@@ -189,6 +189,11 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		}
 		startRefresher()
 		return okEnvelope(registration())
+	case pluginabi.MethodPluginQuiesce:
+		// An update is about to load a newer copy, which then owns the files. Write what is not
+		// saved yet, but keep serving: the proxy can go back to this copy if the update fails.
+		saveAll()
+		return okEnvelope(map[string]any{})
 	case pluginabi.MethodSchedulerPick:
 		return pick(request)
 	case pluginabi.MethodUsageHandle:
@@ -412,7 +417,9 @@ func rankCandidates(cands []pluginapi.SchedulerAuthCandidate, accounts map[strin
 		if ok && !acc.LoginExpired {
 			if w, ok := acc.Windows[allModelsWindow]; ok && w.ResetsAt.After(now) {
 				rc.hasReset = true
-				rc.resetsAt = w.ResetsAt
+				// The usage check and the response headers report the same reset up to a second
+				// apart. To the minute, accounts that reset together keep a stable order.
+				rc.resetsAt = w.ResetsAt.Round(time.Minute)
 			}
 			if cfg.deprioritizeExhausted() && acc.exhausted(now) {
 				rc.exhausted = true

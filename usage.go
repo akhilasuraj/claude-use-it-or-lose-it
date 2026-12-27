@@ -22,10 +22,24 @@ var headerWindows = []struct {
 	{allModelsWindow, "7d"},
 }
 
+// hostUsageRecord is a usage record with a field newer than the SDK this plugin is built with.
+// The outer Detail takes the place of the embedded one when decoding.
+type hostUsageRecord struct {
+	pluginapi.UsageRecord
+	Detail hostUsageDetail
+}
+
+type hostUsageDetail struct {
+	pluginapi.UsageDetail
+	// CacheCreation1hTokens is the part of CacheCreationTokens written to the 1-hour cache.
+	// Proxies from before v8.1 do not send it.
+	CacheCreation1hTokens int64
+}
+
 // handleUsage receives one usage record from the host. It must stay cheap: the host delivers
 // records from a queue and waits for each call.
 func handleUsage(raw []byte) {
-	var rec pluginapi.UsageRecord
+	var rec hostUsageRecord
 	if err := json.Unmarshal(raw, &rec); err != nil {
 		hostLog("warn", pluginName+": skipping an unreadable usage record", map[string]any{"error": err.Error()})
 		return
@@ -37,6 +51,9 @@ func handleUsage(raw []byte) {
 	if at.IsZero() {
 		at = time.Now()
 	}
+	// The rate-limit headers come with the start of the response, which can be many minutes
+	// before its end. Readings carry that time, so they never replace newer ones.
+	headersAt := at.Add(max(rec.TTFT, 0))
 	if rec.Latency > 0 {
 		at = at.Add(rec.Latency)
 	}
@@ -51,11 +68,11 @@ func handleUsage(raw []byte) {
 	}
 	stats.recordServed(rec.AuthID)
 	recordCost(rec, at)
-	windows := windowsFromHeaders(rec.ResponseHeaders, at)
+	windows := windowsFromHeaders(rec.ResponseHeaders, headersAt)
 	if len(windows) == 0 {
 		return
 	}
-	applyHeaderWindows(rec.AuthID, windows, at)
+	applyHeaderWindows(rec.AuthID, windows, headersAt)
 }
 
 // windowsFromHeaders reads the unified 5-hour and 7-day windows from Anthropic response
