@@ -216,7 +216,7 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
   .gauge .bubble{--size:26px}
   progress{inline-size:100%;max-inline-size:110px;block-size:7px;margin-top:4px}
 }
-/* phone: the figures in two columns */
+/* phone width: the figures in two columns */
 @container tbl (width < 440px){
   tbody td{flex-basis:50%}
   tbody td:nth-child(4),tbody td:nth-child(5){border-top:0;padding-top:0}
@@ -230,7 +230,7 @@ progress::-moz-progress-bar{background:var(--progress-bar-fill);border-radius:va
 .tabs button[aria-selected="true"]{background:var(--lavender);color:#2b2540}
 .tabs button:focus-visible{outline-offset:-3px;border-radius:999px}
 .view[hidden]{display:none}
-.view>.weeks,.view>.phone{margin-top:18px}
+.view>.weeks{margin-top:18px}
 /* ---- about ---- */
 .about-view{max-width:1080px;margin:0 auto;padding:0 16px 40px}
 html[data-tab="about"] main{padding-bottom:0}
@@ -295,7 +295,7 @@ var pageStyles = strings.Replace(pageCSS, "/*DARK*/",
 	"@media (prefers-color-scheme:dark){:root:not([data-theme]){"+darkTokens+"}}\n"+
 		":root[data-theme=\"dark\"]{color-scheme:dark;"+darkTokens+"}\n"+
 		":root[data-theme=\"light\"]{color-scheme:light}\n"+
-		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS + phoneSectionCSS + firewallCSS
+		":root[data-theme=\"white\"]{color-scheme:light;"+whiteTokens+"}\n", 1) + chartCSS + costCSS
 
 // themeJS runs in <head> before first paint so the page never flashes the wrong theme.
 // The page is served from the panel's origin, so it can read the panel's <html data-theme>
@@ -386,9 +386,6 @@ async function pull(query){
 }
 document.addEventListener('click',e=>{
   const a=e.target.closest('a.refresh');if(a){e.preventDefault();pull('?action=refresh');return;}
-  if(e.target.closest('a.allow-firewall')){e.preventDefault();pull('?action=allow-firewall');return;}
-  if(e.target.closest('a.new-phone-link')){e.preventDefault();
-    if(confirm('Make a new phone link? Phones with the current link stop working until they scan the new QR code.'))pull('?action=new-phone-link');return;}
   if(e.target.closest('#update-check')){checkUpdate(true);return;}
   // Inside the panel, open its page by route so it works wherever the panel is served from.
   const p=e.target.closest('a[data-panel]');
@@ -396,7 +393,7 @@ document.addEventListener('click',e=>{
 });
 // Tabs. The server always renders Overview; the viewer's tab comes from the address (#this-week)
 // or from the last visit, and is put back after every update.
-const TABS=['overview','this-week','phone','about'],TAB='uiol-tab';
+const TABS=['overview','this-week','about'],TAB='uiol-tab';
 function currentTab(){const h=location.hash.slice(1);if(TABS.includes(h))return h;
   let v=null;try{v=localStorage.getItem(TAB);}catch{}return TABS.includes(v)?v:'overview';}
 function applyTab(name,focus){
@@ -539,7 +536,7 @@ func timeTag(t time.Time, attr, text string) string {
 
 func renderPage(notice string, now time.Time) []byte {
 	var app bytes.Buffer
-	reload := renderApp(&app, notice, now, false)
+	reload := renderApp(&app, notice, now)
 	var b bytes.Buffer
 	pageStart(&b, reload)
 	b.Write(app.Bytes())
@@ -548,9 +545,8 @@ func renderPage(notice string, now time.Time) []byte {
 }
 
 // renderApp writes the content of #app and returns how many seconds the page waits before it
-// updates. phone is the read-only phone view: it leaves out what only works on the PC (the
-// refresh and info buttons, panel links, the weekly charts and the phone section itself).
-func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
+// updates.
+func renderApp(b *bytes.Buffer, notice string, now time.Time) int {
 	cfg := loadedConfig()
 	accounts := snapshotAccounts()
 
@@ -591,7 +587,7 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 	}
 
 	reload := 60
-	if running || notice != "" || firewall.isAsking() {
+	if running || notice != "" {
 		reload = 4
 	}
 
@@ -609,10 +605,8 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 		}
 	}
 	fmt.Fprintf(b, ` · every %s, plus live updates from responses</div></div></div>`, humanDuration(cfg.interval()))
-	if !phone {
-		b.WriteString(`<div class="actions">`)
-		b.WriteString(`<a id="refresh" class="btn refresh" href="status?action=refresh"><span class="dot" aria-hidden="true"></span>Refresh now</a></div>`)
-	}
+	b.WriteString(`<div class="actions">`)
+	b.WriteString(`<a id="refresh" class="btn refresh" href="status?action=refresh"><span class="dot" aria-hidden="true"></span>Refresh now</a></div>`)
 	b.WriteString(`</div></header>`)
 
 	if notice != "" {
@@ -622,18 +616,13 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 		fmt.Fprintf(b, `<p class="notice bad">%s<span>Last check failed: %s</span></p>`, alertIcon, html.EscapeString(lastErr))
 	}
 	for _, rc := range ranked {
-		if acc := accounts[rc.id]; acc.LoginExpired && phone {
-			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> Log in again in the management panel on your PC to keep using it.</span></section>`,
-				alertIcon, html.EscapeString(acc.displayName()))
-		} else if acc.LoginExpired {
+		if acc := accounts[rc.id]; acc.LoginExpired {
 			fmt.Fprintf(b, `<section class="notice bad login" aria-label="Login expired">%s<span><b>Login expired: %s.</b> <a href="%s" data-panel="%s" target="_top">Log in again</a> to keep using it.</span></section>`,
 				alertIcon, html.EscapeString(acc.displayName()), panelLoginURL, panelLoginRoute)
 		}
 	}
-	if !phone {
-		renderTabs(b)
-		openView(b, "overview", false)
-	}
+	renderTabs(b)
+	openView(b, "overview", false)
 	// Quota about to go unused. The account in use carries its warning in the hero instead.
 	for i, rc := range ranked {
 		if i == inUse {
@@ -794,9 +783,6 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 	b.WriteString(`</tbody></table></div>`)
 
 	renderCosts(b, now)
-	if phone {
-		return reload
-	}
 	closeView(b, "overview")
 
 	// Weekly usage charts, in pick order.
@@ -827,9 +813,6 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time, phone bool) int {
 	b.WriteString(`</section>`)
 	closeView(b, "this-week")
 
-	openView(b, "phone", true)
-	renderPhoneSection(b, cfg)
-	closeView(b, "phone")
 	return reload
 }
 
@@ -916,9 +899,9 @@ func humanDuration(d time.Duration) string {
 	}
 }
 
-// The status page's views. Overview, This week and Phone are in #app; About is outside it.
+// The status page's views. Overview and This week are in #app; About is outside it.
 var pageTabs = []struct{ key, label string }{
-	{"overview", "Overview"}, {"this-week", "This week"}, {"phone", "Phone"}, {"about", "About"},
+	{"overview", "Overview"}, {"this-week", "This week"}, {"about", "About"},
 }
 
 // renderTabs writes the tab bar. The script picks the remembered tab after each update; the

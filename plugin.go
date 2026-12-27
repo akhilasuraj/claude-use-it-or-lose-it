@@ -41,8 +41,6 @@ const (
 	keyDeprioritize = "Move full accounts to the bottom"
 	keyShadow       = "Watch only, do not change routing"
 	keyHistoryDir   = "Folder for usage history"
-	keyPhone        = "Phone access on your network"
-	keyPhonePort    = "Phone access port"
 )
 
 var legacyKeys = map[string]string{
@@ -56,8 +54,6 @@ type pluginConfig struct {
 	DeprioritizeExhausted  *bool
 	Shadow                 bool
 	HistoryDir             string
-	PhoneAccess            bool
-	PhonePort              int
 }
 
 // parseConfig reads the plugin block, preferring the labelled keys over the legacy ones.
@@ -87,12 +83,6 @@ func parseConfig(data []byte) (pluginConfig, error) {
 	}
 	if v, ok := raw[keyHistoryDir]; ok && v != nil {
 		cfg.HistoryDir = strings.TrimSpace(fmt.Sprint(v))
-	}
-	if v, ok := raw[keyPhone]; ok && v != nil {
-		cfg.PhoneAccess, _ = parseBool(v)
-	}
-	if v, ok := raw[keyPhonePort]; ok && v != nil {
-		cfg.PhonePort = parseInt(v)
 	}
 	return cfg, nil
 }
@@ -188,7 +178,6 @@ func configure(raw []byte) error {
 	if reconfigured && previous.interval() != cfg.interval() {
 		requestRefresh(true)
 	}
-	syncPhoneServer(cfg)
 	return nil
 }
 
@@ -260,18 +249,6 @@ func registration() map[string]any {
 					Type:        pluginapi.ConfigFieldTypeString,
 					Default:     "",
 					Description: "Where the usage history file is kept. Leave empty to use your user config folder. In Docker, point it at a mounted volume.",
-				},
-				{
-					Name:        keyPhone,
-					Type:        pluginapi.ConfigFieldTypeBoolean,
-					Default:     false,
-					Description: "Serves a read-only stats page for phones on the same network as this PC, on its own port. The status page then shows a QR code to open it. Default off.",
-				},
-				{
-					Name:        keyPhonePort,
-					Type:        pluginapi.ConfigFieldTypeInteger,
-					Default:     defaultPhonePort,
-					Description: "The port of the phone page. Default 8318. The PC firewall must allow it on private networks.",
 				},
 			},
 		},
@@ -500,13 +477,6 @@ func handleResource(raw []byte) ([]byte, error) {
 			notice = "Refresh started. This page reloads automatically."
 		} else {
 			notice = "A refresh is running or ran less than a minute ago, so this one was skipped."
-		}
-	case "new-phone-link":
-		phoneTokens.replace(loadedConfig().phonePath())
-		notice = "New phone link made. Phones need to scan the new QR code."
-	case "allow-firewall":
-		if addrs := lanAddresses(); len(addrs) > 0 {
-			notice = firewall.requestAllow(addrs[0], loadedConfig().phonePort())
 		}
 	}
 	return htmlResponse(renderPage(notice, time.Now()))
