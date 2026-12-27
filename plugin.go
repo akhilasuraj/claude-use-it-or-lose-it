@@ -164,9 +164,7 @@ func configure(raw []byte) error {
 	}
 	previous, reconfigured := currentConfig.Load().(pluginConfig)
 	currentConfig.Store(cfg)
-	if !reconfigured || previous.HistoryDir != cfg.HistoryDir {
-		claimInstance(cfg.historyPath())
-	}
+	resumed := claimInstance(cfg.historyPath())
 	if previous.HistoryDir != cfg.HistoryDir || !history.loaded() {
 		history.load(cfg.historyPath())
 	}
@@ -175,7 +173,7 @@ func configure(raw []byte) error {
 	}
 	// On first registration the refresher has not started yet; it runs its first check by
 	// itself once the host has loaded the credentials.
-	if reconfigured && previous.interval() != cfg.interval() {
+	if resumed || (reconfigured && previous.interval() != cfg.interval()) {
 		requestRefresh(true)
 	}
 	return nil

@@ -316,7 +316,7 @@ func (r *refresher) saveLoop(every time.Duration) {
 		case <-ticker.C:
 		}
 		if superseded() {
-			return
+			continue
 		}
 		guard("saving", saveAll)
 	}
@@ -346,7 +346,8 @@ func (r *refresher) loop() {
 			}
 		}
 		if superseded() {
-			return
+			timer.Reset(loadedConfig().interval())
+			continue
 		}
 		guard("usage check", r.refreshAll)
 		wait := r.nextWait(time.Now())
@@ -678,20 +679,30 @@ func tokenStale(expired string, now time.Time) bool {
 
 // parseUsage reads the limits from an answer of the usage endpoint. An answer without the limits
 // the plugin orders by is an error, not an account without usage: the endpoint is undocumented,
-// and taking a changed format at its word would wipe readings that are still good. A limit that
-// is null is fine; it means the account has no such limit or has not used it yet.
+// and taking a changed format at its word would wipe readings that are still good. A limit
+// that is null, or whose fields are, is fine; it means the account has no such limit or has not used it yet.
 func parseUsage(body []byte) (map[string]usageWindow, error) {
 	var payload map[string]json.RawMessage
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, fmt.Errorf("decode usage: %w", err)
 	}
 	out := map[string]usageWindow{}
+	unknown := map[string]bool{}
 	for key, value := range payload {
+		var fields map[string]json.RawMessage
 		var w struct {
 			Utilization *float64 `json:"utilization"`
 			ResetsAt    *string  `json:"resets_at"`
 		}
-		if err := json.Unmarshal(value, &w); err != nil || (w.Utilization == nil && w.ResetsAt == nil) {
+		if json.Unmarshal(value, &fields) != nil || json.Unmarshal(value, &w) != nil {
+			unknown[key] = true
+			continue
+		}
+		if _, ok := fields["utilization"]; !ok && fields != nil {
+			unknown[key] = true
+			continue
+		}
+		if w.Utilization == nil && w.ResetsAt == nil {
 			continue
 		}
 		uw := usageWindow{}
@@ -701,17 +712,18 @@ func parseUsage(body []byte) (map[string]usageWindow, error) {
 		if w.ResetsAt != nil && strings.TrimSpace(*w.ResetsAt) != "" {
 			if t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(*w.ResetsAt)); err == nil {
 				uw.ResetsAt = t
+			} else {
+				unknown[key] = true
 			}
 		}
 		out[key] = uw
 	}
 	known := false
 	for _, key := range limitWindows {
-		value, present := payload[key]
-		if !present {
+		if _, present := payload[key]; !present {
 			continue
 		}
-		if _, ok := out[key]; !ok && string(value) != "null" {
+		if unknown[key] {
 			return nil, fmt.Errorf("decode usage: unknown format of %s", key)
 		}
 		known = true

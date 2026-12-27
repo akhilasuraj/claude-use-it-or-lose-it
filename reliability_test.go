@@ -164,7 +164,9 @@ func TestLongResponseDoesNotOverwriteNewerReadings(t *testing.T) {
 }
 
 func TestParseUsageRejectsAnAnswerItDoesNotKnow(t *testing.T) {
-	for _, body := range []string{`{}`, `{"limits":[]}`, `{"five_hour":null,"seven_day":{"used":40}}`} {
+	for _, body := range []string{`{}`, `{"limits":[]}`, `{"five_hour":null,"seven_day":{"used":40}}`,
+		`{"seven_day":{"used":40,"resets_at":"2026-11-27T09:00:00+00:00"}}`,
+		`{"seven_day":{"utilization":40,"resets_at":"soon"}}`} {
 		if w, err := parseUsage([]byte(body)); err == nil {
 			t.Errorf("%s = %v; want an error, so the last readings are kept", body, w)
 		}
@@ -172,6 +174,7 @@ func TestParseUsageRejectsAnAnswerItDoesNotKnow(t *testing.T) {
 	for _, body := range []string{
 		`{"five_hour":null,"seven_day":null}`,
 		`{"five_hour":null,"seven_day":{"utilization":40,"resets_at":null}}`,
+		`{"five_hour":{"utilization":null,"resets_at":null},"seven_day":{"utilization":40,"resets_at":null}}`,
 		`{"seven_day":{"utilization":40,"resets_at":"2026-11-27T09:00:00+00:00"}}`,
 	} {
 		if _, err := parseUsage([]byte(body)); err != nil {

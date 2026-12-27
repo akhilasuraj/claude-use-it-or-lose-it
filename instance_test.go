@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
 func writeClaim(t *testing.T, path string, c instanceClaim) {
@@ -77,6 +79,59 @@ func TestShownPctNeverPassesFull(t *testing.T) {
 	for v, want := range map[float64]string{102: "100%", 99.6: "99%", 100: "100%", 99: "99%", -1: "0%"} {
 		if got := shownPct(v); got != want {
 			t.Errorf("shownPct(%v) = %q, want %q", v, got, want)
+		}
+	}
+}
+
+// When an update fails after the new copy registered, the proxy goes back to the old copy and
+// configures it again. That copy must then check and save as before.
+func TestCopyTheProxyGoesBackToResumes(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	dir := t.TempDir()
+	raw, _ := json.Marshal(map[string]any{"config_yaml": []byte("\"" + keyHistoryDir + "\": '" + dir + "'\n")})
+	if err := configure(raw); err != nil {
+		t.Fatal(err)
+	}
+	writeClaim(t, filepath.Join(dir, instanceFile), instanceClaim{PID: os.Getpid(), ID: "newer", Version: "9.9.9", At: time.Now()})
+	if !superseded() {
+		t.Fatal("the newer copy's claim must make this one stand down")
+	}
+	if err := configure(raw); err != nil {
+		t.Fatal(err)
+	}
+	if superseded() {
+		t.Fatal("the copy the proxy configured again is still stood down")
+	}
+	handleUsage(usageRecord("x", "claude-opus-4-8", time.Now(), pluginapi.UsageDetail{InputTokens: 1000}))
+	saveAll()
+	if _, err := os.Stat(filepath.Join(dir, costFile)); err != nil {
+		t.Fatalf("nothing was saved: %v", err)
+	}
+}
+
+// The loops outlive standing down, so that such a copy can go on with them.
+func TestSaveLoopGoesOnAfterStandingDown(t *testing.T) {
+	resetGlobals(t)
+	t.Cleanup(func() { resetGlobals(t) })
+	path := filepath.Join(t.TempDir(), costFile)
+	costs.load(path)
+	handleUsage(usageRecord("x", "claude-opus-4-8", time.Now(), pluginapi.UsageDetail{InputTokens: 1000}))
+	standingDown.Store(true)
+	r, ended := &refresher{stop: make(chan struct{})}, make(chan struct{})
+	go func() { r.saveLoop(5 * time.Millisecond); close(ended) }()
+	defer func() { close(r.stop); <-ended }()
+	time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("a stood-down copy saved")
+	}
+	standingDown.Store(false)
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the save loop did not go on")
 		}
 	}
 }
