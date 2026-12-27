@@ -782,6 +782,8 @@ func renderApp(b *bytes.Buffer, notice string, now time.Time) int {
 			pill("idle", "Renewing login", "Waiting for a new login token. Checking again soon.")
 		case acc.failureShown():
 			pill("bad", "Check failed", "Couldn't read usage: "+acc.Error)
+		case acc.paused(now) && acc.exhausted(now):
+			pill("warn", "Limit reached", "No requests until the limit resets.")
 		case acc.paused(now):
 			tip := "Paused after a rate limit."
 			if acc.RetryAfter.After(now) {
@@ -865,7 +867,7 @@ func pageEnd(b *bytes.Buffer) {
 	}
 	topic("How it picks", `The proxy offers only accounts it considers usable; rate-limited, cooling-down and disabled accounts are already left out. Of those, the one whose weekly limit resets soonest wins. Accounts at a full limit go last, and accounts with an expired login after them.`)
 	topic("When it calls Anthropic", `Only on the timer, shortly after a stored reset passes, every 2 minutes for a while after a failed check, when the check interval changes, or when you press Refresh (at most once a minute). Picking an account never makes a network call. Between checks, the usage shown with every Claude response keeps the numbers current.`)
-	topic("Cooldowns", `When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Paused, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.`)
+	topic("Cooldowns", `When Anthropic refuses a request with a rate limit, the proxy holds that account back for a while. This page shows it as Limit reached if its weekly or 5-hour limit is full and as Paused otherwise, after the accounts that can take requests, until the proxy offers it again. The plugin leaves that alone, even if the usage figures still show room. Only when a limit that was full is reset early does it clear the cooldown.`)
 	topic("API value", `Each served request reports its tokens. The page prices them with the Claude API list prices built into this version, per model, as if the requests had been paid for with an API key. Cache writes are priced for the 5-minute or 1-hour cache, whichever they used; CLIProxyAPI versions before 8.1 do not say, and then the 5-minute rate is used. Fast mode is not detected. Only requests sent through this proxy are counted, from when this version was installed.`)
 	topic("Caching", `The cache hit rate is the share of input tokens read from the prompt cache instead of being processed again. The cost without caching prices every cache read and write as normal input, with the same output. Models without a known price are left out of both. It is an estimate.`)
 	topic("History", `Readings are kept for `+fmt.Sprintf("%.0f", historyRetention.Hours()/24)+` days. Picks and sent counts start at zero when the proxy starts.`)

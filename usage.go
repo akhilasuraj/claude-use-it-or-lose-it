@@ -62,7 +62,9 @@ func handleUsage(raw []byte) {
 		// proxy hold the account back, so show that now rather than at the next check, and
 		// keep its headers: they tell whether a limit was full.
 		if rec.Failure.StatusCode == http.StatusTooManyRequests {
-			markRateLimited(rec.AuthID, windowsFromHeaders(rec.ResponseHeaders, at), at)
+			windows := windowsFromHeaders(rec.ResponseHeaders, at)
+			markRateLimited(rec.AuthID, windows, at)
+			logUnexplainedRefusal(rec, windows)
 		}
 		return
 	}
@@ -73,6 +75,23 @@ func handleUsage(raw []byte) {
 		return
 	}
 	applyHeaderWindows(rec.AuthID, windows, headersAt)
+}
+
+// logUnexplainedRefusal logs a rate limit that neither the weekly nor the 5-hour limit explains.
+// The page can only show such an account as Paused, so the log says which limit Anthropic named.
+func logUnexplainedRefusal(rec hostUsageRecord, windows map[string]usageWindow) {
+	for _, w := range windows {
+		if w.Utilization >= 100 {
+			return
+		}
+	}
+	fields := map[string]any{"account": accountKey(rec.AuthID), "model": rec.Model,
+		"limit":  firstNonEmpty(headerValue(rec.ResponseHeaders, "Anthropic-Ratelimit-Unified-Representative-Claim"), "not named"),
+		"status": firstNonEmpty(headerValue(rec.ResponseHeaders, "Anthropic-Ratelimit-Unified-Status"), "not given")}
+	for key, w := range windows {
+		fields[key] = w.Utilization
+	}
+	hostLog("warn", pluginName+": refused with a rate limit while the weekly and 5-hour limits show room", fields)
 }
 
 // windowsFromHeaders reads the unified 5-hour and 7-day windows from Anthropic response
@@ -183,8 +202,13 @@ func mergeChecked(prev, checked map[string]usageWindow, since time.Time) map[str
 		if v.At.Before(since) {
 			continue
 		}
-		if c, ok := out[k]; ok && !v.At.After(c.At) {
-			continue
+		if c, ok := out[k]; ok {
+			if !v.At.After(c.At) {
+				continue
+			}
+			if stillFull(c, v, since) {
+				v.Utilization = c.Utilization
+			}
 		}
 		out[k] = v
 	}
@@ -196,7 +220,7 @@ func mergeChecked(prev, checked map[string]usageWindow, since time.Time) map[str
 // sub2api uses the same margin to keep samples hugging 100 from flapping.
 const fullMargin = 5
 
-// stillFull reports whether a check reading (checked) understates a limit an earlier reading
+// stillFull reports whether another reading (checked) understates a limit an earlier reading
 // (prev) showed full in the same cycle. Usage within a cycle only grows, but the usage check
 // can lag or round down: a request refused at 100 percent is followed by a check saying 99.
 // Taking that 99 would show a full account as having room and lift the cooldown the refusal
@@ -213,7 +237,10 @@ func stillFull(prev, checked usageWindow, now time.Time) bool {
 	return math.Abs(prev.ResetsAt.Sub(checked.ResetsAt).Seconds()) < cycleMatch.Seconds()
 }
 
-// mergeWindows returns a new map holding, for each window, whichever reading is newer.
+// mergeWindows returns a new map holding, for each window, whichever reading is newer. As in
+// mergeChecked, a limit seen full stays full (see stillFull): when Anthropic refuses a request,
+// others sent just before it are still being answered, and they report 99 percent. Their records
+// can arrive before or after the refusal's.
 // It never mutates its inputs, because snapshots share the window maps.
 func mergeWindows(old, fresh map[string]usageWindow) map[string]usageWindow {
 	out := make(map[string]usageWindow, len(old)+len(fresh))
@@ -222,6 +249,10 @@ func mergeWindows(old, fresh map[string]usageWindow) map[string]usageWindow {
 	}
 	for k, v := range fresh {
 		if prev, ok := out[k]; ok && prev.At.After(v.At) {
+			if stillFull(v, prev, v.At) {
+				prev.Utilization = v.Utilization
+				out[k] = prev
+			}
 			continue
 		}
 		if v.ResetsAt.IsZero() {
@@ -230,6 +261,9 @@ func mergeWindows(old, fresh map[string]usageWindow) map[string]usageWindow {
 			if prev, ok := out[k]; ok && prev.ResetsAt.After(v.At) {
 				v.ResetsAt = prev.ResetsAt
 			}
+		}
+		if prev, ok := out[k]; ok && stillFull(prev, v, v.At) {
+			v.Utilization = prev.Utilization
 		}
 		out[k] = v
 	}
