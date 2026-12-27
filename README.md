@@ -79,8 +79,6 @@ plugins:
       "Move full accounts to the bottom": true
       "Watch only, do not change routing": false
       "Folder for usage history": ""
-      "Phone access on your network": false
-      "Phone access port": 8318
 ```
 
 Every setting is optional. You can also change them on the Plugins page of the management panel. The setting names are long because the panel shows them as labels.
@@ -93,20 +91,20 @@ Every setting is optional. You can also change them on the Plugins page of the m
 | `Move full accounts to the bottom` | on or off | `true` | Accounts at 100% of their 5-hour or weekly limit are tried last. |
 | `Watch only, do not change routing` | on or off | `false` | The plugin works out its pick and shows it on the status page, but requests keep using the normal routing. |
 | `Folder for usage history` | path | empty | Where `history.json` and `api-cost.json` are kept. If empty, a `claude-use-it-or-lose-it` folder in your user config folder is used (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux). In Docker, point it at a mounted volume. |
-| `Phone access on your network` | on or off | `false` | Serves a read-only stats page for phones on the same network as this PC, on its own port. See [On your phone](#on-your-phone). |
-| `Phone access port` | integer, 1024 to 65535 | `8318` | The port of the phone page. |
 
 The weekly limit used is the one that applies across all models. Claude plans no longer have separate Opus or Sonnet weekly limits. The Fable limit on Max and Ultra plans is a share of the all-models weekly limit, not extra quota, and the plugin doesn't track it separately. Versions before 1.1.0 had a `Weekly limit to order by` setting. If your `config.yaml` still has it, it's ignored.
+
+Version 1.6.0 removed the phone page. If you used it, its two settings in `config.yaml` are now ignored, and you can delete them, the `phone.json` file in the history folder, and the Windows Firewall rule named `Use It or Lose It phone page`.
 
 On/off settings accept `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0`. An unclear value keeps the default. Older snake_case keys (`refresh_interval_minutes`, `deprioritize_exhausted`) are still accepted.
 
 ## Status page
 
-In the management panel, choose **Use It or Lose It** from the plugin menu. The page follows the panel's light and dark themes, works at phone width, and updates in place every minute.
+In the management panel, choose **Use It or Lose It** from the plugin menu. The page follows the panel's light and dark themes, works at phone width, and updates in place every minute while it's visible. If an update fails, it says so and shows how old the figures are.
 
 The account data is served only to requests that carry the management key. If the panel remembers your key, the page uses it; otherwise it asks for the key once per browser tab. Opening the page's address without the key shows only an empty page with the key form, so anyone who can reach the proxy's port can't see your accounts.
 
-The page has four tabs: **Overview**, **This week**, **Phone** and **About**. It remembers the tab you were on. Login problems, a failed check and an available update show above the tabs, whichever tab is open.
+The page has three tabs: **Overview**, **This week** and **About**. It remembers the tab you were on. Login problems, a failed check and an available update show above the tabs, whichever tab is open.
 
 **Overview** shows:
 
@@ -117,8 +115,6 @@ The page has four tabs: **Overview**, **This week**, **Phone** and **About**. It
 - **API value**: what the requests sent through this proxy would have cost at Claude API list prices, over the last 7 or 30 days (switch between them; the page remembers your choice). It shows the total, split into input, output, cache writes and cache reads, and a total per model. **Show per account** opens a card per account, and the page remembers whether you left it open. Under the total are your cache hit rate, how much prompt caching saved, and what the same requests would have cost without it. See [How API value is worked out](#how-api-value-is-worked-out).
 
 **This week** has a chart of this week's usage for each account, with the current pace drawn on to the reset. It shows when the account would run out at that pace, or how much of its weekly limit would go unused. The pace needs readings from the last day that span at least 2 hours.
-
-**Phone** has the QR code for [your phone](#on-your-phone).
 
 **About** explains how the plugin picks, when it calls Anthropic, cooldowns, API value and history, each a line you can open. It also has **Check for updates**, the background motion switch, and a link to the plugin's settings.
 
@@ -132,36 +128,13 @@ The **Refresh now** button in the header checks usage at most once a minute.
 Each finished request reports its model and token counts: input, output (thinking included), cache reads and cache writes. The plugin adds them up per account, model and hour, and the page prices them with the [Claude API list prices](https://platform.claude.com/docs/en/about-claude/pricing) built into the plugin. It works out what an API key would have been billed for the same requests, the same way tools like ccusage do from Claude Code's logs.
 
 - Only requests sent through this proxy are counted, and only from when version 1.3.0 was installed. Until a period is fully covered, the page says when counting started.
-- Cache writes are priced at the 5-minute rate. Usage records don't say whether a request asked for the 1-hour cache, which costs more, so the figure can be slightly low.
+- Cache writes are priced at the 5-minute or the 1-hour rate, whichever the request used. If your CLIProxyAPI version doesn't report 1-hour writes separately, they're priced at the lower 5-minute rate, as are those counted before version 1.6.0, so the figure can be slightly low.
 - Fast mode, the US-only inference surcharge and batch discounts aren't detected; standard prices are used.
 - Claude Haiku 5.5 requests with prompts over 100,000 tokens are priced at its higher long-prompt rates.
 - A model the plugin has no price for is listed with its token count and left out of the total. A later version adds its price, and the tokens already counted are then priced too.
 - **Cache hit rate** is the share of input tokens read from the cache: cache reads ÷ (cache reads + cache writes + uncached input). It counts tokens, not requests.
-- **Without caching** prices every cache read and cache write as normal input; output stays the same. Cache writes cost more than normal input, so caching that is rarely read back can cost more than it saves, and the page then shows the extra instead. If your client uses the 1-hour cache, real savings are a little lower than shown. Models without a price are left out of the hit rate and the savings.
+- **Without caching** prices every cache read and cache write as normal input; output stays the same. Cache writes cost more than normal input, so caching that is rarely read back can cost more than it saves, and the page then shows the extra instead. Models without a price are left out of the hit rate and the savings.
 - Failed requests aren't counted. Tallies older than 31 days are removed.
-
-## On your phone
-
-You can check your stats on a phone on the same network (the same Wi-Fi, for example) as the PC that runs CLIProxyAPI:
-
-1. On the Plugins page, under **Installed**, choose **Edit config** for this plugin, turn on **Phone access on your network** and save.
-2. On the status page's **Phone** tab, **On your phone** now shows a QR code. Scan it with your phone's camera.
-
-The phone page shows the account in use with its reset times, the warnings, the pick order and the API value. It updates every minute while it's open, and you can add it to your home screen; after that you don't need the QR code again. Away from your network it shows the last stats it loaded, and when they're from.
-
-How it works and what it exposes:
-
-- **Its own port.** The plugin starts a small web server on port 8318 that serves only the phone page. CLIProxyAPI's own settings don't change: its API and management panel stay reachable only as you've configured them.
-- **A phone link, not your management key.** The QR code holds a link with a random code. Only the status page shows it, and the status page needs your management key. Without the code the phone page shows nothing. **New phone link** replaces the code, and phones with the old link stop working until they scan the new one.
-- **Local network only, no encryption.** The page uses plain HTTP, like most devices on a home network. Anyone on the same network could read the stats as they travel, so on a shared or office network, think about whether that's fine. Nothing is reachable from outside your network unless you forward the port on your router, which you shouldn't do.
-- **Firewall.** Other devices must be allowed to reach the port. Usually there's nothing to do: the phone page runs inside CLIProxyAPI, so if Windows already allowed CLIProxyAPI on the network, the phone page is allowed too. Otherwise Windows asks the first time; click **Allow**. If Windows Firewall would still block it, the status page says so and shows an **Allow in Windows Firewall** button. Click it, then click **Yes** when Windows asks for permission. The rule it adds lets only devices on your local network reach the port. Prefer to do it yourself? In an administrator PowerShell:
-
-  ```powershell
-  New-NetFirewallRule -DisplayName "Use It or Lose It phone page" -Direction Inbound -Protocol TCP -LocalPort 8318 -RemoteAddress LocalSubnet -Action Allow
-  ```
-
-  On macOS, allow incoming connections for CLIProxyAPI if asked. Desktop Linux usually needs nothing; with ufw, run `sudo ufw allow 8318/tcp`. In Docker, also publish the port (`-p 8318:8318`).
-- **The PC's address can change** when your router hands out a new one. Then scan the QR code again; the status page always shows the current address.
 
 ## Expired logins
 
@@ -179,6 +152,7 @@ An account with an expired login can't serve requests, so it's ordered last. To 
 ## Good to know
 
 - **Don't run it alongside another scheduler plugin.** CLIProxyAPI asks scheduler plugins in turn, highest `priority` in `plugins.configs` first, and the first one that makes a choice wins. Pick one.
+- **Session affinity doesn't apply.** The plugin's pick comes before CLIProxyAPI's `routing.session-affinity`, so a conversation moves to another account when the pick changes. Its next request then writes the prompt cache again on the new account.
 - **Claude API keys.** If you also have Claude API-key entries, the plugin has no usage data for them. It ranks them after the logged-in accounts, so they're only used through the normal routing, when no logged-in account with data is available.
 - **The usage endpoint isn't a public API.** Anthropic doesn't document it, and if Anthropic changes it, the timed checks fail. Live updates from response headers keep working, and when there's no data, routing falls back to normal.
 - **Counts are in memory.** Pick and sent counts reset when CLIProxyAPI restarts. The usage history in `history.json` and the API value tallies in `api-cost.json` are kept.
@@ -195,9 +169,9 @@ The plugin uses these CLIProxyAPI host calls:
 | `host.routing.reset_cooldown` | Clears the cooldown on an account whose full limit was reset early. |
 | `host.log` | Writes its own lines to the CLIProxyAPI log. |
 
-**Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else. With phone access on, the plugin also accepts connections on its phone port (8318) from your local network; see [On your phone](#on-your-phone). The status page also asks your own CLIProxyAPI's plugin store list (with the management key you already use) whether a newer version exists; **Check for updates** makes CLIProxyAPI look up the latest releases on GitHub, as its Store page does.
+**Network:** the only outside request is `GET https://api.anthropic.com/api/oauth/usage`, sent with each account's own token. There's no telemetry, and nothing is sent anywhere else. The status page also asks your own CLIProxyAPI's plugin store list (with the management key you already use) whether a newer version exists; **Check for updates** makes CLIProxyAPI look up the latest releases on GitHub, as its Store page does.
 
-**Disk:** it writes three files, four with phone access on. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed. `instance.json` holds the process ID, version and a random ID of the plugin copy that's running (see the update note above). `phone.json` holds the code in the phone link.
+**Disk:** it writes three files. `history.json` stores, for each account, the e-mail address, usage percentages, reset times and timestamps, with one reading per account for each 10-minute slot (two in the slot where a weekly limit resets). Readings older than 15 days are removed. `api-cost.json` stores, for each account, model and hour, the number of requests and their token counts, never their content. Tallies older than 31 days are removed. `instance.json` holds the process ID, version and a random ID of the plugin copy that's running (see the update note above).
 
 ## Compatibility
 
